@@ -197,17 +197,19 @@
       <div><label style="font-weight:400"><input type="checkbox" id="optPlaywright"> Use Playwright when other methods fail</label>
         <div class="help">Needs <code>npm i playwright</code> and <code>npx playwright install chromium</code> on the machine running wine.js.</div></div>
 
-      <label for="optAi">National-average price lookup</label>
-      <div><select id="optAi">
-          <option value="auto">Auto: ChatGPT if OPENAI_APIKEY is set, otherwise Claude</option>
-          <option value="openai">ChatGPT (OpenAI) only</option>
-          <option value="claude">Claude only</option>
-          <option value="off">Off (overrides, cache and retailer prices only)</option>
-        </select>
-        <div class="help">Lookups are cached for the number of days below, so only new wines cost API credit.</div></div>
+      <label>National-average price sources</label>
+      <div>
+        <label style="font-weight:400;margin-right:18px"><input type="checkbox" id="optSrcWs"> Wine-Searcher <span class="muted small">(Avg. Price ex-tax, per 750ml)</span></label>
+        <label style="font-weight:400"><input type="checkbox" id="optSrcViv"> Vivino <span class="muted small">(average price, US)</span></label>
+        <div class="help">The reference price is the average of whichever sources find the wine. Wine-Searcher blocks scripts, so it is fetched through HasData (per the setting above), at about 1 HasData request per wine.
+          Vivino is fetched directly, with HasData as the fallback. Results are cached for the number of days below, so each wine is only looked up once a month.</div></div>
 
-      <label for="optAiMax">Max new AI lookups per run</label>
-      <div><input type="number" id="optAiMax" min="0" step="10" style="width:110px"> wines <div class="help">Cost guard. The first run over all sites is roughly 550 wines.</div></div>
+      <label for="optMaxLookups">Max new lookups per run</label>
+      <div><input type="number" id="optMaxLookups" min="0" step="10" style="width:110px"> wines
+        <div class="help">Wines not looked up yet are picked up on later runs. The first run over all sites is roughly 550 wines.</div></div>
+
+      <label for="optConc">Lookups in parallel</label>
+      <div><input type="number" id="optConc" min="1" max="8" step="1" style="width:110px"> at a time <div class="help">Higher is faster, but more likely to be rate-limited.</div></div>
 
       <label for="optTwPages">Max listing pages per site</label>
       <div><input type="number" id="optTwPages" min="1" max="100" step="1" style="width:110px"> pages <div class="help">Total Wine shows 24 wines per page.</div></div>
@@ -464,8 +466,10 @@ function renderTable(list, scrollToHl) {
       <td class="num">${fmt$(w.refPrice)}${w.refLow && w.refHigh ? `<div class="muted small">${fmt$(w.refLow)}–${fmt$(w.refHigh)}</div>` : ''}</td>
       <td class="num"><span class="pct ${pctCls}">${w.bargainPct == null ? '—' : w.bargainPct + '%'}</span></td>
       <td class="num">${w.savings == null ? '—' : fmt$(w.savings)}</td>
-      <td class="num">${w.rating ? w.rating.toFixed(1) + (w.ratingCount ? `<span class="muted small"> (${w.ratingCount})</span>` : '') : '—'}</td>
-      <td class="small">${w.refSource ? `<span class="pill ${w.refConfidence === 'low' ? 'low' : ''}">${esc(w.refConfidence)}</span> ${esc(w.refSource)}` : '<span class="muted">no reference</span>'}
+      <td class="num">${w.rating ? w.rating.toFixed(1) + (w.ratingCount ? `<span class="muted small"> (${w.ratingCount})</span>` : '')
+        : w.vivinoRating ? `${w.vivinoRating.toFixed(1)}<span class="muted small" title="Vivino rating"> Vivino</span>` : '—'}</td>
+      <td class="small">${w.refSource ? `<span class="pill ${w.refConfidence === 'low' ? 'low' : ''}">${esc(w.refConfidence)}</span> ${
+          w.refLinks ? Object.entries(w.refLinks).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' + ') : esc(w.refSource)}` : '<span class="muted">no reference</span>'}
         ${w.refNote ? `<div class="muted small">${esc(w.refNote)}</div>` : ''}</td>
     </tr>`;
   }).join('') || `<tr><td colspan="9" class="empty">No wines match these filters.</td></tr>`;
@@ -499,7 +503,7 @@ const DEFAULT_SOURCES = [
 ];
 const KNOWN_RETAILERS = { 'totalwine.com': 'Total Wine', 'binendswine.com': 'Bin Ends', 'wine.com': 'Wine.com', 'klwines.com': 'K&L Wines', 'astorwines.com': 'Astor Wines' };
 const sites = { list: [], saved: '[]' };
-const DEFAULT_OPTS = { hasdataMode: 'fallback', usePlaywright: true, aiProvider: 'auto', aiMaxWines: 400, twMaxPages: 25, bargainPct: 20, refTtlDays: 30, emailEnabled: true, emailTo: [] };
+const DEFAULT_OPTS = { hasdataMode: 'fallback', usePlaywright: true, priceSources: { wineSearcher: true, vivino: true }, maxLookups: 200, lookupConcurrency: 3, twMaxPages: 25, bargainPct: 20, refTtlDays: 30, emailEnabled: true, emailTo: [] };
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 let emailList = [];
 function renderEmails() {
@@ -527,8 +531,9 @@ function readOpts() {
   return {
     hasdataMode: document.querySelector('input[name=hasdata]:checked')?.value || 'fallback',
     usePlaywright: $('#optPlaywright').checked,
-    aiProvider: $('#optAi').value,
-    aiMaxWines: Math.max(0, Number($('#optAiMax').value) || 0),
+    priceSources: { wineSearcher: $('#optSrcWs').checked, vivino: $('#optSrcViv').checked },
+    maxLookups: Math.max(0, Number($('#optMaxLookups').value) || 0),
+    lookupConcurrency: Math.min(8, Math.max(1, Number($('#optConc').value) || 1)),
     twMaxPages: Math.max(1, Number($('#optTwPages').value) || 1),
     bargainPct: Math.max(0, Number($('#optBargain').value) || 0),
     refTtlDays: Math.max(0, Number($('#optTtl').value) || 0),
@@ -540,8 +545,9 @@ function writeOpts(v) {
   const o = { ...DEFAULT_OPTS, ...v };
   document.querySelectorAll('input[name=hasdata]').forEach(r => r.checked = r.value === o.hasdataMode);
   $('#optPlaywright').checked = !!o.usePlaywright;
-  $('#optAi').value = o.aiProvider;
-  $('#optAiMax').value = o.aiMaxWines; $('#optTwPages').value = o.twMaxPages;
+  const ps = { ...DEFAULT_OPTS.priceSources, ...(o.priceSources || {}) };
+  $('#optSrcWs').checked = !!ps.wineSearcher; $('#optSrcViv').checked = !!ps.vivino;
+  $('#optMaxLookups').value = o.maxLookups; $('#optConc').value = o.lookupConcurrency; $('#optTwPages').value = o.twMaxPages;
   $('#optBargain').value = o.bargainPct; $('#optTtl').value = o.refTtlDays;
   $('#hasdataHelp').textContent = HASDATA_HELP[o.hasdataMode] || '';
   $('#optEmailOn').checked = o.emailEnabled !== false;
@@ -714,7 +720,7 @@ function showTab(name) {
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
 
 /* ── debug viewer ── */
-const dbg = { loadedOnce: false, data: null, logLevel: 'all', logQ: '', reqFailedOnly: false };
+const dbg = { loadedOnce: false, data: null, logLevel: 'all', logQ: '', reqFailedOnly: false, lkFailedOnly: false };
 const fmtMs = (ms) => ms == null ? '—' : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
 const fmtT = (ms) => ms == null ? '' : `+${(ms / 1000).toFixed(1)}s`;
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleString() : '—';
@@ -744,8 +750,8 @@ function renderDebug() {
   const sum = d.summary || {};
   const srcs = sum.sources || [];
   const fails = d.failures || [];
-  const attempts = d.attempts || [], ai = d.ai || [], reqs = d.requests || [], logs = d.logs || [];
-  const usage = ai.reduce((a, x) => { const u = x.usage || {}; a.in += u.input_tokens || u.prompt_tokens || 0; a.out += u.output_tokens || u.completion_tokens || 0; return a; }, { in: 0, out: 0 });
+  const attempts = d.attempts || [], lookups = d.lookups || [], reqs = d.requests || [], logs = d.logs || [];
+  const bySrc = lookups.reduce((m, x) => { const r = (m[x.source] = m[x.source] || { n: 0, ok: 0 }); r.n++; if (x.ok) r.ok++; return m; }, {});
   const stratUsed = attempts.filter(a => a.ok).reduce((m, a) => (m[a.strategy] = (m[a.strategy] || 0) + 1, m), {});
   const hasdataCalls = attempts.filter(a => a.strategy === 'hasdata' && !/not set/.test(a.error || '')).length; // skipped (no key) isn't a call
 
@@ -757,7 +763,7 @@ function renderDebug() {
     <div class="tile ${srcs.some(x => !x.ok) ? 'bad' : 'good'}"><div class="k">Sites OK</div><div class="v">${srcs.filter(x => x.ok).length}/${srcs.length}</div><div class="d">${sum.totalWines ?? 0} wines · ${sum.bargains ?? 0} bargains</div></div>
     <div class="tile ${fails.length ? 'bad' : ''}"><div class="k">Failures</div><div class="v">${fails.length}</div><div class="d">${fails.filter(f => f.stage === 'source').length} site · ${fails.filter(f => f.stage === 'reference').length} price lookup</div></div>
     <div class="tile"><div class="k">HasData calls</div><div class="v">${hasdataCalls}</div><div class="d">mode: ${esc(d.settings?.hasdataMode || '—')} · wins: ${Object.entries(stratUsed).map(([k, v]) => `${k} ${v}`).join(', ') || '—'}</div></div>
-    <div class="tile"><div class="k">AI lookups</div><div class="v">${ai.length}</div><div class="d">${ai.reduce((a, x) => a + (x.found || 0), 0)} prices found · ${usage.in + usage.out ? `${(usage.in / 1000).toFixed(1)}k in / ${(usage.out / 1000).toFixed(1)}k out tokens` : 'no token data'}</div></div>
+    <div class="tile"><div class="k">Price lookups</div><div class="v">${lookups.filter(x => x.ok).length}/${lookups.length}</div><div class="d">${Object.entries(bySrc).map(([k, v]) => `${k} ${v.ok}/${v.n}`).join(' · ') || 'none this run'}</div></div>
   </section>
 
   <div class="cols2">
@@ -794,14 +800,9 @@ function renderDebug() {
     </tbody></table></div>
   </section>
 
-  <section class="panel"><h2>AI price lookups</h2>
-    <div class="tablewrap" style="max-height:480px"><table><thead><tr><th>Time</th><th>Provider</th><th class="num">Wines</th><th class="num">Found</th><th class="num">Took</th><th class="num">Tokens</th><th>Result</th></tr></thead><tbody>
-    ${ai.map(x => { const u = x.usage || {}; const tin = u.input_tokens || u.prompt_tokens, tout = u.output_tokens || u.completion_tokens;
-      return `<tr><td class="small muted">${fmtT(x.t)}</td><td>${esc(x.provider)} <span class="muted small">${esc(x.model)}</span></td><td class="num">${x.n}</td><td class="num">${x.found}</td><td class="num">${fmtMs(x.ms)}</td>
-      <td class="num small">${tin ? `${tin} / ${tout}` : '—'}</td>
-      <td class="${x.ok ? 'ok' : 'fail'}">${x.ok ? 'OK' : 'FAILED'}${x.error ? `<div class="small" style="font-weight:400">${esc(x.error)}</div>` : ''}
-        <details><summary class="small" style="font-weight:400;cursor:pointer">wines &amp; reply</summary><pre class="snip">${esc((x.wines || []).join('\n'))}\n\n── reply ──\n${esc(x.reply || '(none)')}</pre></details></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No AI lookups this run.</td></tr>'}
-    </tbody></table></div>
+  <section class="panel"><h2>Price lookups <span class="hint">one row per wine per source · expand a failed row to see the page that came back</span>
+      <label class="small" style="font-weight:400;margin-left:auto"><input type="checkbox" id="lkFailed" ${dbg.lkFailedOnly ? 'checked' : ''}> failed only</label></h2>
+    <div class="tablewrap" style="max-height:520px"><table><thead><tr><th>Time</th><th>Source</th><th>Wine</th><th>Matched as</th><th class="num">Price</th><th>Method</th><th class="num">Took</th><th>Result</th></tr></thead><tbody id="lkRows"></tbody></table></div>
   </section>
 
   <section class="panel"><h2>HTTP requests <span class="hint">${reqs.length} total · ${reqs.filter(r => !r.ok).length} failed</span>
@@ -827,7 +828,17 @@ function renderDebug() {
   $('#logQ').oninput = (e) => { dbg.logQ = e.target.value; renderLog(); };
   $('#reqFailed').onchange = (e) => { dbg.reqFailedOnly = e.target.checked; renderReqs(); };
   $('#logCopy').onclick = () => navigator.clipboard.writeText(logs.map(l => `${fmtT(l.t)} [${l.level}] ${l.msg}`).join('\n')).then(() => $('#logCopy').textContent = 'Copied ✓');
-  renderLog(); renderReqs();
+  $('#lkFailed').onchange = (e) => { dbg.lkFailedOnly = e.target.checked; renderLookups(); };
+  renderLog(); renderReqs(); renderLookups();
+}
+function renderLookups() {
+  const rows = (dbg.data.lookups || []).filter(x => !dbg.lkFailedOnly || !x.ok);
+  $('#lkRows').innerHTML = rows.map(x => `<tr><td class="small muted">${fmtT(x.t)}</td><td><b>${esc(x.source)}</b></td><td>${esc(x.wine)}</td>
+    <td class="small">${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.matched || 'open')}</a>` : esc(x.matched || '')}${x.score != null ? `<span class="muted"> · match ${x.score}</span>` : ''}</td>
+    <td class="num">${x.price != null ? fmt$(x.price) : '—'}</td><td class="small">${esc(x.method || '')}</td><td class="num">${fmtMs(x.ms)}</td>
+    <td class="${x.ok ? 'ok' : 'fail'}">${x.ok ? 'OK' : 'FAILED'}${x.error ? `<div class="small" style="font-weight:400">${esc(x.error)}</div>` : ''}
+      ${x.snippet ? `<details><summary class="small" style="font-weight:400;cursor:pointer">page content</summary><pre class="snip">${esc(x.snippet)}</pre></details>` : ''}</td></tr>`).join('')
+    || '<tr><td colspan="8" class="muted">No price lookups this run (all cached, or sources turned off).</td></tr>';
 }
 function renderLog() {
   const q = dbg.logQ.toLowerCase();
