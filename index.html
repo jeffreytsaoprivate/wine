@@ -31,7 +31,9 @@
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   .panel h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
   .panel h2 .hint { font-weight: 400; color: var(--muted); font-size: 12px; }
-  .chartwrap { position: relative; height: 440px; }
+  .chartwrap { position: relative; height: 440px; width: 100%; min-width: 0; }
+  main, .panel, .cols2 > div { min-width: 0; }   /* lets Chart.js canvases shrink when the window narrows */
+  main { grid-template-columns: minmax(0, 1fr); }
   .legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 6px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
@@ -41,18 +43,18 @@
   th.num, td.num { text-align: right; }
   th.sorted::after { content: " ▾"; } th.sorted.asc::after { content: " ▴"; }
   td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  tr.top td { background: var(--good-soft); }
-  tr.top.great td { background: #cfeedd; }
-  tr.top td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+  .tdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; border: 1px solid rgba(0,0,0,.15); }
   .crit { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #f3eef0; font-size: 11px; margin: 1px 3px 1px 0; white-space: nowrap; }
   .crit.tier1 { background: var(--wine-soft); color: var(--wine); font-weight: 600; }
   .score { font-weight: 700; font-size: 15px; }
   .score.hi { color: var(--good); }
+  .failmsg { background: #fdecea; border: 1px solid #f5c2bd; color: #7d1c14; border-radius: 10px; padding: 9px 14px; margin-bottom: 8px; font-size: 13px; }
+  .failmsg b { font-weight: 600; } .failmsg a { color: #7d1c14; } .failmsg .muted { color: #a5574f; }
   .crit .cal { color: var(--muted); font-weight: 400; margin-left: 3px; }
   .crit .cal b { color: var(--ink); }
   .alt { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
   #calTbl td, #calTbl th { padding: 5px 8px; }
-  .calwrap { position: relative; height: 340px; }
+  .calwrap { position: relative; height: 340px; width: 100%; min-width: 0; }
   tr.hl td { outline: 2px solid var(--wine); outline-offset: -2px; }
   td a { color: var(--wine); text-decoration: none; } td a:hover { text-decoration: underline; }
   .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; background: var(--wine-soft); color: var(--wine); white-space: nowrap; }
@@ -93,7 +95,7 @@
   .keychip.on { background: var(--good-soft); color: var(--great); } .keychip.off { background: #f6e5e3; color: var(--bad); }
   .kv { display: grid; grid-template-columns: 170px 1fr; gap: 4px 14px; font-size: 13px; }
   .kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-word; }
-  .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } @media (max-width: 1000px) { .cols2 { grid-template-columns: 1fr; } }
+  .cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 1000px) { .cols2 { grid-template-columns: 1fr; } }
   pre.log { background: #1e1a1c; color: #e9e2e4; padding: 10px 12px; border-radius: 10px; max-height: 560px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; margin: 0; white-space: pre-wrap; }
   pre.log .warn { color: #ffcf6e; } pre.log .error { color: #ff8a80; } pre.log .ts { color: #8d7f84; }
   pre.snip { background: #f7f2f4; padding: 8px 10px; border-radius: 8px; font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-height: 240px; overflow: auto; margin: 6px 0 0; }
@@ -113,28 +115,29 @@
   <span class="sub results-only" id="subtitle">—</span>
   <span class="spacer"></span>
   <label class="muted small results-only">Run <select id="runSel"></select></label>
-  <label class="muted small results-only" title="View only — the threshold wine.js uses for the email is on the Settings tab">Highlight ≥ <input id="thr" type="number" min="80" max="100" step="1" style="width:64px"> pts</label>
-  <label class="muted small results-only" title="How 'best score' is chosen for each wine">Best score <select id="scoreMode">
-      <option value="raw">highest raw score</option>
-      <option value="cal">highest WS-calibrated score</option>
+  <label class="muted small results-only" title="How each wine's score is worked out for the table, sorting, filters and highlight">Score <select id="scoreMode">
+      <option value="avgCal" selected>Average critic (WS calibrated)</option>
+      <option value="avgRaw">Average critic</option>
+      <option value="bestCal">Best critic (WS calibrated)</option>
+      <option value="bestRaw">Best critic</option>
     </select></label>
   <label class="btn small results-only">Load JSON…<input id="file" type="file" accept=".json" hidden></label>
   <span id="status"></span>
 </header>
 
 <main class="tab" id="tab-results">
-  <section class="tiles" id="tiles"></section>
+  <div id="failMsgs"></div>
 
   <section class="panel">
     <h2>Price per bottle vs. <select id="yAxis" style="font-weight:600">
-        <option value="critic">best critic score</option>
-        <option value="customer">customer rating (Total Wine)</option>
+        <option value="avgCal" selected>average critic score (WS-calibrated)</option>
+        <option value="avgRaw">average critic score</option>
+        <option value="bestCal">best critic score (WS-calibrated)</option>
+        <option value="bestRaw">best critic score</option>
       </select>
       <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
     <div class="chartwrap"><canvas id="chart"></canvas></div>
     <div class="legend">
-      <span><i style="background:var(--good)"></i><span id="lgHi">Highlighted</span></span>
-      <span><i style="background:var(--other)"></i>Other</span>
       <span id="shapeLegend"></span>
       <span id="lgNote">Dashed line = highlight threshold · log price scale</span>
     </div>
@@ -147,7 +150,7 @@
       <select id="retailer"><option value="">All retailers</option></select>
       <select id="criticSel"><option value="">Any critic</option></select>
       <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
-      <label><input type="checkbox" id="onlyHi"> Highlighted only</label>
+      <select id="typeSel"><option value="">All types</option></select>
       <label>Max $/btl <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
     </div>
     <div class="tablewrap">
@@ -157,40 +160,14 @@
           <th data-k="vintage">Vintage</th>
           <th data-k="retailer">Retailer</th>
           <th data-k="price" class="num">Price/btl</th>
-          <th data-k="best" class="num sorted" id="bestHdr">Best score</th>
+          <th data-k="best" class="num sorted" id="bestHdr" title="Interpretation chosen in the Score menu at the top">Score</th>
           <th data-k="criticRank">Critics <span class="muted" style="font-weight:400">(most respected first · raw → WS-calibrated)</span></th>
-          <th data-k="rating" class="num">Customer rating</th>
         </tr></thead>
         <tbody></tbody>
       </table>
     </div>
   </section>
 
-  <section class="panel" id="calPanel">
-    <h2>Critic calibration to Wine Spectator
-      <span class="hint">3rd-order polynomial per critic, fitted on wines that critic and Wine Spectator both scored (current run)</span></h2>
-    <div class="cols2">
-      <div>
-        <div class="controls"><label>Critic <select id="calSel"></select></label><span id="calInfo" class="small muted"></span></div>
-        <div class="calwrap"><canvas id="calChart"></canvas></div>
-        <div class="legend"><span><i style="background:var(--wine)"></i>wines scored by both</span><span>— fitted curve</span><span>┄ no change (y = x)</span></div>
-      </div>
-      <div>
-        <table id="calTbl"><thead><tr><th>Critic</th><th class="num">Pairs</th><th>Fit</th><th class="num">R²</th><th class="num">RMSE</th>
-          <th class="num">88→</th><th class="num">90→</th><th class="num">92→</th><th class="num">94→</th><th class="num">96→</th></tr></thead><tbody></tbody></table>
-        <div class="help small muted" style="margin-top:8px">
-          The fit order drops to quadratic or linear when there are too few pairs (it needs at least 2 more pairs than the order),
-          or when the cubic doesn't keep rising across the scores seen (a higher critic score should never calibrate lower). Critics with no pairs are left uncalibrated.
-          Outside the range of scores seen in the pairs, the curve is continued in a straight line, and calibrated scores are kept between 80 and 100.
-          Scores are whole points, so with small samples the curve can be noisy. Check the pair count before trusting a fit.</div>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel" id="failPanel">
-    <h2>Failed searches</h2>
-    <div id="fails"></div>
-  </section>
 </main>
 
 <main class="tab" id="tab-settings" hidden>
@@ -236,12 +213,37 @@
       <label for="optTwPages">Max listing pages per site</label>
       <div><input type="number" id="optTwPages" min="1" max="100" step="1" style="width:110px"> pages <div class="help">Total Wine shows 24 wines per page.</div></div>
 
-      <label for="optScoreHi">Highlight critic scores of</label>
+      <label for="optScoreHi">Email: list wines scoring</label>
       <div><input type="number" id="optScoreHi" min="80" max="100" step="1" style="width:110px"> points or more
-        <div class="help">Used for the email's top table and the dashboard highlight. Scores come from the retailers' own listings (Bin Ends descriptions, Total Wine badges). Jancis Robinson's /20 scores are converted approximately.</div></div>
+        <div class="help">Wines at or above this score get their own table at the top of the email. Scores come from the retailers' own listings (Bin Ends descriptions, Total Wine badges). Jancis Robinson's /20 scores are converted approximately.</div></div>
 
       <label for="optMinRev">Customer ratings need at least</label>
       <div><input type="number" id="optMinRev" min="0" step="5" style="width:110px"> reviews <div class="help">For the email's "top customer-rated" list (Total Wine star ratings).</div></div>
+    </div>
+  </section>
+
+  <section class="panel" id="failPanel">
+    <h2>Status of last search <span class="hint" id="statusHint"></span></h2>
+    <div id="fails"></div>
+  </section>
+  <section class="panel" id="calPanel">
+    <h2>Critic calibration to Wine Spectator
+      <span class="hint">3rd-order polynomial per critic, fitted on wines that critic and Wine Spectator both scored (current run)</span></h2>
+    <div class="cols2">
+      <div>
+        <div class="controls"><label>Critic <select id="calSel"></select></label><span id="calInfo" class="small muted"></span></div>
+        <div class="calwrap"><canvas id="calChart"></canvas></div>
+        <div class="legend"><span><i style="background:var(--wine)"></i>wines scored by both</span><span>— fitted curve</span><span>┄ no change (y = x)</span></div>
+      </div>
+      <div>
+        <table id="calTbl"><thead><tr><th>Critic</th><th class="num">Pairs</th><th>Fit</th><th class="num">R²</th><th class="num">RMSE</th>
+          <th class="num">88→</th><th class="num">90→</th><th class="num">92→</th><th class="num">94→</th><th class="num">96→</th></tr></thead><tbody></tbody></table>
+        <div class="help small muted" style="margin-top:8px">
+          The fit order drops to quadratic or linear when there are too few pairs (it needs at least 2 more pairs than the order),
+          or when the cubic doesn't keep rising across the scores seen (a higher critic score should never calibrate lower). Critics with no pairs are left uncalibrated.
+          Outside the range of scores seen in the pairs, the curve is continued in a straight line, and calibrated scores are kept between 80 and 100.
+          Scores are whole points, so with small samples the curve can be noisy. Check the pair count before trusting a fit.</div>
+      </div>
     </div>
   </section>
 
@@ -322,7 +324,7 @@ const fmt$ = (n) => n == null ? '—' : '$' + Number(n).toLocaleString(undefined
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const status = (t) => $('#status').textContent = t;
 
-const state = { wines: [], summary: null, sortK: 'best', sortAsc: false, thr: 93, highlight: null, y: 'critic', mode: 'raw', calib: {} };
+const state = { wines: [], summary: null, sortK: 'best', sortAsc: false, thr: 93, highlight: null, y: 'avgCal', mode: 'avgCal', calib: {} };
 let chart;
 
 // Most respected first (same order wine.js uses): Vinous, Wine Advocate, Wine Spectator, Jancis Robinson, …
@@ -331,7 +333,36 @@ const CRITIC_NAMES = { V: 'Vinous', RP: 'Wine Advocate', WS: 'Wine Spectator', J
   BH: 'Burghound', 'W&S': 'Wine & Spirits', JH: 'James Halliday', TA: 'Tim Atkin', F: 'Falstaff', GP: 'Guía Peñín', WW: 'Wilfred Wong', TP: 'Tasting Panel' };
 const TIER1 = new Set(['V', 'RP', 'WS', 'JR']);
 const critRank = (w) => (w.criticScores && w.criticScores.length ? CRITIC_ORDER.indexOf(w.criticScores[0].key) : 99);
-function isHi(w) { return w.best != null && w.best >= state.thr; }
+// ── wine type (red / white / rosé / sparkling / dessert & fortified / orange / sake / other) ──
+// Uses the store's category in the URL (Total Wine: /wine/red-wine/…), tags/product type, then the name:
+// style words first (sake, sparkling, dessert, rosé, orange), then colour words, then grape varieties / regions.
+const WT_RULES = [
+  ['spirits',   /vodka|whiske?y|bourbon|\bgin\b|tequila|mezcal|\brum\b|brandy|cognac|armagnac|liqueur|amaro|vermouth|aperitivo|cocktail|margarita|hard seltzer|\bbeer\b|\bcider\b/],
+  ['sake',      /\bsake\b|junmai|ginjo|daiginjo|nigori|honjozo|\bnamazake\b/],
+  ['sparkling', /champagne|prosecco|\bcava\b|cr[ée]mant|sparkling|spumante|franciacorta|lambrusco|\bsekt\b|p[ée]t[- ]?nat|\bbrut\b|blanc de (blancs|noirs)|\bmoscato d'?asti\b|\basti\b|frizzante|mousseux|petillant|pétillant|brachetto|mimosa|bellini|sparkling/],
+  ['dessert',   /\bport\b|\bporto\b|\btawny\b|sherry|jerez|\bfino\b|amontillado|oloroso|pedro xim|madeira|marsala|sauternes|barsac|tokaji|ice ?wine|eiswein|late harvest|vendange tardive|vin santo|banyuls|\bmuscat de\b|moscatel|dessert wine|fortified|beerenauslese|\bTBA\b|passito|recioto/],
+  ['rose',      /ros[ée](?![a-z])|rosado|rosato|clarete|\brose-wine\b|\bblush\b|vin gris|white zinfandel/],
+  ['orange',    /orange wine|skin[- ]contact|amber wine|\bramato\b/],
+];
+const WT_URL = [['red', /\/red-wine\//], ['white', /\/white-wine\//], ['rose', /\/rose-wine\//], ['sparkling', /\/(sparkling|champagne)[^/]*\//], ['dessert', /\/(dessert|port|sherry|fortified)[^/]*\//], ['sake', /\/sake\//]];
+const WT_RED = /\bred\b|rouge|rosso|\btinto\b|cabernet sauvignon|cabernet franc|\bcabernet\b|merlot|pinot noir|pinot nero|sp[äa]tburgunder|syrah|shiraz|malbec|zinfandel|primitivo|grenache(?! blanc)|garnacha(?! blanca)|tempranillo|sangiovese|nebbiolo|barbera|dolcetto|montepulciano|nero d'?avola|aglianico|carm[ée]n[èe]re|petite? sirah|petit verdot|mourv[èe]dre|monastrell|\bgamay\b|cinsault|carignan|cari[ñn]ena|touriga|tannat|pinotage|blaufr[äa]nkisch|zweigelt|menc[ií]a|lagrein|corvina|valpolicella|amarone|ripasso|chianti|brunello|rosso di montalcino|vino nobile|barolo|barbaresco|langhe nebbiolo|rioja|ribera del duero|priorat|toro\b|bordeaux|m[ée]doc|pauillac|margaux|saint[- ]?[ée]milion|st\.? [ée]milion|pomerol|saint[- ]?julien|st\.? julien|saint[- ]?est[èe]phe|pessac|graves rouge|ch[âa]teauneuf|c[ôo]tes? du rh[ôo]ne|gigondas|vacqueyras|c[ôo]te[- ]r[ôo]tie|hermitage|crozes|cornas|beaujolais|morgon|fleurie|moulin[- ]?[àa][- ]vent|gevrey|vosne|nuits|pommard|volnay|chambolle|morey|corton(?!-charlemagne)|bourgogne rouge|meritage|red blend|cahors|madiran|bandol|douro|dão|taurasi|cannonau|etna rosso|sagrantino|xinomavro|saperavi|nero\b|bobal|brouilly|chiroubles|juli[ée]nas|saint[- ]amour|r[ée]gni[ée]|ch[ée]nas|bourgueil|chinon|passetoutgrains|limniona|salice salentino|ciliegiolo|groppello|\bdole\b|poulsard|trousseau|chorey|sumoll|garnaxa|marz[ée]min|mavrud|plavac|teran|refosco|schioppettino|frappato|negroamaro|nerello|perricone|gaglioppo|bonarda|lambrusco rosso|ruch[èe]|pelaverga|freisa|grignolino|mondeuse|pineau d'aunis|fer servadou|n[ée]grette|baga|castel[aã]o|alicante|jaen|garnacha tintorera|\bcorte\b/;
+const WT_WHITE = /\bwhite\b|\bblanc\b|bianco|blanco|branco|chardonnay|sauvignon blanc|fum[ée] blanc|riesling|pinot grigio|pinot gris|pinot blanc|pinot bianco|viognier|chenin|gew[üu]rztraminer|albari[ñn]o|alvarinho|gr[üu]ner|vermentino|verdejo|godello|s[ée]millon|marsanne|roussanne|muscadet|melon de bourgogne|\bmoscato\b|\bmuscat\b|torront[ée]s|fiano|falanghina|greco di tufo|garganega|soave|trebbiano|assyrtiko|txakoli|picpoul|sancerre|chablis|pouilly[- ]fuiss[ée]|pouilly[- ]fum[ée]|meursault|montrachet|corton-charlemagne|vouvray|savenni[èe]res|gavi|arneis|verdicchio|friulano|ribolla|grenache blanc|garnacha blanca|white blend|timorasso|savagnin|aligot[ée]|m[âa]con|saint-v[ée]ran|st\.? v[ée]ran|entre-deux-mers|graves blanc|kerner|silvaner|sylvaner|furmint|h[áa]rslevel[űu]|malvasia|vinho verde|rueda|rkatsiteli|semillon|verdelho|catarratto|grillo|inzolia|pecorino|passerina|petite arvine|chasselas|m[üu]ller[- ]thurgau|scheurebe|auxerrois|vernaccia|roditis|malagou?sia|cortese|grechetto|favorita|weissburgunder|grauburgunder|quincy|reuilly|menetou|pigato|kydonitsa|trbljan|po[sš]ip|moschofilero|vidiano|robola|encruzado|arinto|loureiro|xarel[- ]?lo|macabeo|viura|hondarrabi|treixadura|zibibbo|carricante|nosiola|pecorino|bombino|jacqu[èe]re|altesse|roussette|chignin|gros manseng|petit manseng|jurançon|colombard|ugni blanc|picolit|verduzzo|vitovska|malvazija|zierfandler|rotgipfler|welschriesling|neuburger/;
+function classifyWineType({ name = '', url = '', tags = [], productType = '' } = {}) {
+  const u = String(url).toLowerCase();
+  const t = `${name} ${(tags || []).join(' ')} ${productType}`.toLowerCase().normalize('NFC');
+  if (/\bsake\b|junmai|ginjo/.test(t)) return 'sake';
+  for (const [type, re] of WT_URL) if (re.test(u)) return type;              // the store's own category wins
+  for (const [type, re] of WT_RULES) if (re.test(t)) return type;
+  const r = t.search(WT_RED), w = t.search(WT_WHITE);
+  if (r >= 0 && w >= 0) return r <= w ? 'red' : 'white';                      // e.g. "Cabernet Sauvignon" vs "Sauvignon Blanc": first match wins
+  if (r >= 0) return 'red';
+  if (w >= 0) return 'white';
+  return 'other';
+}
+
+const TYPES = [['red', 'Red', '#8e1b3a'], ['white', 'White', '#e2c044'], ['rose', 'Rosé', '#ee7fa0'], ['sparkling', 'Sparkling', '#3d8fcc'],
+  ['dessert', 'Dessert & fortified', '#7b4a12'], ['orange', 'Orange', '#f28c28'], ['sake', 'Sake', '#2f9e94'], ['spirits', 'Spirits & other drinks', '#5f5f86'], ['other', 'Unclassified', '#b8b0b3']];
+const TYPE_NAME = Object.fromEntries(TYPES.map(([k, n]) => [k, n])), TYPE_COLOR = Object.fromEntries(TYPES.map(([k, , c]) => [k, c]));
 
 /* ── WS calibration: least-squares polynomial (degree ≤ 3) per critic, x = critic score, y = Wine Spectator score ── */
 function polyfit(xs, ys, deg) {
@@ -411,7 +442,10 @@ function applyCalibration() {
     w.bestRaw = sc.length ? Math.max(...sc.map(c => c.points)) : null;
     const cals = sc.map(c => (c.key === 'WS' ? c.points : c.ws != null ? c.ws : c.points)); // no calibration for a critic → use its raw score
     w.bestCal = cals.length ? Math.max(...cals) : null;
-    w.best = state.mode === 'cal' ? (w.bestCal ?? null) : w.bestRaw;
+    const avg = (a) => (a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) : null);
+    w.avgRaw = avg(sc.map(c => c.points));
+    w.avgCal = avg(cals);
+    w.best = w[state.mode] ?? null;            // "Score" column = the interpretation picked at the top
   }
 }
 
@@ -436,14 +470,23 @@ async function loadRun(runDate, summary) {
 
 function setData(wines, summary) {
   // drop "Top 100"-style list mentions that older runs mistook for scores
-  const realScore = (c) => !/\btop\s*\d{1,3}\b/i.test(c.raw || '');
+  // also drop matches where the number wasn't next to a score word (e.g. 'Decanter: "A lovely … 100% Merlot"')
+  const realScore = (c) => {
+    const raw = c.raw || '';
+    if (/\btop\s*\d{1,3}\b/i.test(raw)) return false;
+    const scoreWord = /points?|pts|rating|ranking|scored?|\/\s*20|\b(WS|WA|RP|JS|WE|JD|JR|BH)\s?\d/i.test(raw);
+    if (!scoreWord && (raw.length > 30 || /["“”.]/.test(raw))) return false;   // quote or sentence between name and number
+    if (c.key === 'GP' && !/\bpe[ñn][ií]n\b/i.test(raw)) return false;     // "openin(g)" matched as Peñín
+    return true;
+  };
   state.wines = wines.map(w => ({ ...w, criticScores: (w.criticScores || []).filter(realScore).map(c => ({ ...c })) }))
     .map(w => ({ ...w, criticRank: critRank(w) }));
   state.calib = fitCalibration(state.wines);
   applyCalibration();
   state.summary = summary || {};
-  state.thr = Number(summary?.scoreHighlight ?? 93);
-  $('#thr').value = state.thr;
+  for (const w of state.wines) w.wineType = w.wineType || classifyWineType({ name: w.name, url: w.url, tags: w.tags, productType: w.productType });
+  $('#typeSel').innerHTML = '<option value="">All types</option>' + TYPES.filter(([k]) => state.wines.some(w => w.wineType === k))
+    .map(([k, n]) => `<option value="${k}">${esc(n)} (${state.wines.filter(w => w.wineType === k).length})</option>`).join('');
   const rets = [...new Set(wines.map(w => w.retailer))].sort();
   $('#retailer').innerHTML = '<option value="">All retailers</option>' + rets.map(r => `<option>${esc(r)}</option>`).join('');
   const crits = [...new Set(wines.flatMap(w => (w.criticScores || []).map(c => c.key)))].sort((a, b) => CRITIC_ORDER.indexOf(a) - CRITIC_ORDER.indexOf(b));
@@ -453,57 +496,26 @@ function setData(wines, summary) {
 }
 
 function showEmpty() {
-  $('#tiles').innerHTML = '';
-  document.querySelector('#tbl tbody').innerHTML = `<tr><td colspan="7" class="empty">No data loaded yet.</td></tr>`;
+  $('#failMsgs').innerHTML = '';
+  document.querySelector('#tbl tbody').innerHTML = `<tr><td colspan="6" class="empty">No data loaded yet.</td></tr>`;
 }
 
 /* ── filtering ── */
 function filtered() {
   const q = $('#q').value.trim().toLowerCase();
   const r = $('#retailer').value, c = $('#criticSel').value;
-  const onlyS = $('#onlyScored').checked, onlyH = $('#onlyHi').checked;
+  const onlyS = $('#onlyScored').checked, ty = $('#typeSel').value;
   const maxP = Number($('#maxPrice').value) || Infinity;
   return state.wines.filter(w =>
     (!r || w.retailer === r) &&
     (!c || (w.criticScores || []).some(x => x.key === c)) &&
     (!onlyS || w.best != null) &&
-    (!onlyH || isHi(w)) &&
+    (!ty || w.wineType === ty) &&
     (w.price <= maxP) &&
     (!q || `${w.name} ${w.vintage} ${(w.tags || []).join(' ')} ${w.vendor || ''} ${w.criticSummary || ''} ${(w.criticScores || []).map(x => x.name).join(' ')}`.toLowerCase().includes(q)));
 }
 
-/* ── tiles ── */
-function renderTiles(list) {
-  const scored = list.filter(w => w.best != null);
-  const hi = list.filter(isHi);
-  const best = [...scored].sort((a, b) => b.best - a.best || a.price - b.price)[0];
-  const value = [...hi].sort((a, b) => a.price - b.price)[0];
-  const cust = list.filter(w => w.rating && (w.ratingCount || 0) >= 20).sort((a, b) => b.rating - a.rating || b.ratingCount - a.ratingCount)[0];
-  const fails = (state.summary?.sources || []).filter(s => !s.ok).length;
-  $('#tiles').innerHTML = `
-    <div class="tile"><div class="k">Wines shown</div><div class="v">${list.length}</div><div class="d">${scored.length} with critic scores · ${list.filter(w => w.rating).length} with customer ratings</div></div>
-    <div class="tile good"><div class="k">Scoring ${state.thr}+</div><div class="v">${hi.length}</div><div class="d">${hi.filter(w => TIER1.has(w.criticScores[0].key)).length} from Vinous / Advocate / Spectator / Robinson</div></div>
-    <div class="tile good"><div class="k">Top score</div><div class="v">${best ? best.best : '—'}</div><div class="d" title="${esc(best?.name)}">${best ? `${esc(best.name)} · ${fmt$(best.price)}` : ''}</div></div>
-    <div class="tile good"><div class="k">Cheapest ${state.thr}+</div><div class="v">${value ? fmt$(value.price) : '—'}</div><div class="d" title="${esc(value?.name)}">${value ? `${esc(value.name)} · ${value.best} pts` : ''}</div></div>
-    <div class="tile ${fails ? 'bad' : ''}"><div class="k">Failed searches</div><div class="v">${fails}</div><div class="d">of ${(state.summary?.sources || []).length} sites${cust ? ` · top customer: ${cust.rating.toFixed(1)}★` : ''}</div></div>`;
-}
-
 /* ── chart ── */
-const thresholdLine = {
-  id: 'thresholdLine',
-  afterDatasetsDraw(c) {
-    if (state.y !== 'critic') return;
-    const y = c.scales.y, x = c.scales.x, ctx = c.ctx;
-    const yy = y.getPixelForValue(state.thr);
-    if (yy < y.top || yy > y.bottom) return;
-    ctx.save();
-    ctx.strokeStyle = '#1f7a4d'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(x.left, yy); ctx.lineTo(x.right, yy); ctx.stroke();
-    ctx.fillStyle = '#1f7a4d'; ctx.font = '11px system-ui'; ctx.fillText(`${state.thr}+ points`, x.left + 6, yy - 5);
-    ctx.restore();
-  }
-};
-
 const SHAPES = [['circle', '●'], ['triangle', '▲'], ['rect', '■'], ['rectRot', '◆'], ['star', '✱'], ['crossRot', '✕']];
 function retailerStyle(r) {
   const rets = [...new Set(state.wines.map(w => w.retailer))].sort();
@@ -514,54 +526,54 @@ function renderShapeLegend() {
   $('#shapeLegend').textContent = rets.map((r, i) => `${SHAPES[i % SHAPES.length][1]} ${r}`).join('   ');
 }
 
+const Y_LABEL = { avgCal: 'Average critic score, WS-calibrated (points)', avgRaw: 'Average critic score (points)', bestCal: 'Best critic score, WS-calibrated (points)', bestRaw: 'Best critic score (points)' };
 function renderChart(list) {
   renderShapeLegend();
-  const critic = state.y === 'critic';
-  $('#lgHi').textContent = critic ? `${state.thr}+ points` : '4.5★ or better';
-  $('#lgNote').textContent = critic ? 'Dashed line = highlight threshold · log price scale · scores within a point are spread slightly so they don’t overlap' : `Only wines with ${20}+ reviews · log price scale`;
+  const key = state.y;
+  $('#lgNote').textContent = 'Colour = wine type (click a type in the chart legend to hide/show it) · log price scale · wines on the same whole-point score are spread slightly so they don’t overlap';
   // small deterministic jitter so many wines at the same integer score stay visible
   const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((h % 100) / 100 - 0.5) * 0.5; };
-  const pts = (critic ? list.filter(w => w.best != null).map(w => ({ x: w.price, y: w.best + (state.mode === 'raw' ? jit(w) : 0), w }))
-                      : list.filter(w => w.rating && (w.ratingCount || 0) >= 20).map(w => ({ x: w.price, y: w.rating, w })));
-  const hiF = critic ? isHi : (w) => w.rating >= 4.5;
+  const pts = list.filter(w => w[key] != null).map(w => ({ x: w.price, y: w[key] + (Number.isInteger(w[key]) ? jit(w) : 0), w }));
   const css = getComputedStyle(document.documentElement);
   const good = css.getPropertyValue('--good').trim(), other = css.getPropertyValue('--other').trim(), wine = css.getPropertyValue('--wine').trim();
   const data = {
-    datasets: [{
-      data: pts,
-      pointStyle: pts.map(p => retailerStyle(p.w.retailer)),
-      pointRadius: pts.map(p => p.w === state.highlight ? 9 : hiF(p.w) ? 6 : 4),
-      pointHoverRadius: 9,
-      backgroundColor: pts.map(p => hiF(p.w) ? good + 'cc' : other + '99'),
-      borderColor: pts.map(p => p.w === state.highlight ? wine : hiF(p.w) ? good : other),
-      borderWidth: pts.map(p => p.w === state.highlight ? 3 : 1),
-    }]
+    datasets: TYPES.filter(([k]) => pts.some(p => p.w.wineType === k)).map(([k, n, c]) => {
+      const tp = pts.filter(p => p.w.wineType === k);
+      return {
+        label: `${n} (${tp.length})`, data: tp,
+        pointStyle: tp.map(p => retailerStyle(p.w.retailer)),
+        pointRadius: tp.map(p => p.w === state.highlight ? 9 : 5),
+        pointHoverRadius: 9,
+        backgroundColor: c + (k === 'white' ? 'e6' : 'c8'),
+        borderColor: tp.map(p => p.w === state.highlight ? '#111' : k === 'white' ? '#a88620' : c),
+        borderWidth: tp.map(p => p.w === state.highlight ? 3 : 1),
+      };
+    })
   };
   const opts = {
     responsive: true, maintainAspectRatio: false, animation: false,
     scales: {
       x: { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log scale)' },
-           ticks: { callback: (v) => [5,10,20,30,50,100,200,500,1000,2000].includes(v) ? '$' + v : '' }, grid: { color: '#f1eaec' } },
-      y: critic
-        ? { title: { display: true, text: state.mode === 'cal' ? 'Best critic score, Wine Spectator-calibrated (points)' : 'Best critic score (points)' }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } }
-        : { title: { display: true, text: 'Customer rating (stars)' }, suggestedMin: 3.5, max: 5, grid: { color: '#f1eaec' } }
+           min: pts.length ? Math.min(...pts.map(p => p.x)) / 1.08 : undefined, max: pts.length ? Math.max(...pts.map(p => p.x)) * 1.08 : undefined,
+           ticks: { autoSkip: true, maxRotation: 0, callback: (v) => [5,10,15,20,30,50,75,100,150,200,300,500,1000,2000,5000].includes(Math.round(v)) ? '$' + Math.round(v) : '' }, grid: { color: '#f1eaec' } },
+      y: { title: { display: true, text: Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } }
     },
     plugins: {
-      legend: { display: false },
+      legend: { display: true, position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14 } },
       tooltip: { callbacks: {
         title: (items) => items.map(i => `${i.raw.w.name} ${i.raw.w.vintage || ''}`),
         label: (i) => {
           const w = i.raw.w;
           return [`${w.retailer}: ${fmt$(w.price)}${w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}`,
                   w.criticScores?.length ? `Critics: ${w.criticScores.map(c => `${c.key} ${c.points}${c.key !== 'WS' && c.ws != null ? ` (≈WS ${c.ws})` : ''}`).join(' · ')}` : 'No critic scores',
-                  w.bestRaw != null ? `Best raw ${w.bestRaw} · best WS-calibrated ${w.bestCal ?? '—'}` : '',
+                  w.bestRaw != null ? `Best ${w.bestRaw} (WS-cal ${w.bestCal ?? '—'}) · average ${w.avgRaw} (WS-cal ${w.avgCal ?? '—'})` : '',
                   w.rating ? `Customers: ${w.rating.toFixed(1)}★ (${w.ratingCount || 0})` : ''].filter(Boolean);
         } } }
     },
-    onClick: (e, els) => { if (els.length) { state.highlight = pts[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
+    onClick: (e, els) => { if (els.length) { state.highlight = chart.data.datasets[els[0].datasetIndex].data[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
   };
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
-  else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts, plugins: [thresholdLine] });
+  else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts });
   $('#chart').ondblclick = () => { if (state.highlight?.url) window.open(state.highlight.url, '_blank'); };
 }
 
@@ -578,8 +590,7 @@ function renderTable(list, scrollToHl) {
   });
   $('#countHint').textContent = `${rows.length} of ${state.wines.length}`;
   document.querySelector('#tbl tbody').innerHTML = rows.map((w, i) => {
-    const h = isHi(w);
-    const cls = [h ? 'top' : '', h && w.best >= state.thr + 3 ? 'great' : '', w === state.highlight ? 'hl' : ''].join(' ');
+    const cls = w === state.highlight ? 'hl' : '';
     const crit = (w.criticScores || []).map(c => {
       const raw = c.key === 'JR' ? esc(((c.raw || '').match(/\b1\d(?:\.5)?\b/) || [c.points])[0]) + '/20' : c.points;
       const cal = c.key === 'WS' ? '' : c.ws != null
@@ -588,23 +599,30 @@ function renderTable(list, scrollToHl) {
       return `<span class="crit ${TIER1.has(c.key) ? 'tier1' : ''}" title="${esc(c.name)}: ${esc(c.raw || '')}">${esc(c.key)} ${raw}${cal}</span>`;
     }).join('');
     return `<tr class="${cls}" ${w === state.highlight ? 'id="hlrow"' : ''}>
-      <td><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
+      <td><span class="tdot" style="background:${TYPE_COLOR[w.wineType] || '#ccc'}" title="${esc(TYPE_NAME[w.wineType] || '')}"></span><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
         ${w.sizeMl && w.sizeMl !== 750 ? `<span class="muted small">(${w.sizeMl}ml)</span>` : ''}
         ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}</td>
       <td>${esc(w.vintage || '')}</td>
       <td>${esc(w.retailer)}</td>
       <td class="num">${fmt$(w.price)}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
-      <td class="num">${w.best != null ? `<span class="score ${h ? 'hi' : ''}">${w.best}</span><span class="alt">${state.mode === 'cal' ? `raw ${w.bestRaw}` : `WS-cal ${w.bestCal ?? '—'}`}</span>` : '<span class="muted">—</span>'}</td>
+      <td class="num">${w.best != null ? `<span class="score">${w.best}</span><span class="alt" title="best / average, WS-calibrated (raw)">best ${w.bestCal ?? '—'} (${w.bestRaw}) · avg ${w.avgCal ?? '—'} (${w.avgRaw})</span>` : '<span class="muted">—</span>'}</td>
       <td>${crit || '<span class="muted small">none published</span>'}</td>
-      <td class="num">${w.rating ? `${w.rating.toFixed(1)}★<span class="muted small"> (${w.ratingCount || 0})</span>` : '—'}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="7" class="empty">No wines match these filters.</td></tr>`;
+  }).join('') || `<tr><td colspan="6" class="empty">No wines match these filters.</td></tr>`;
   if (scrollToHl) document.getElementById('hlrow')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 /* ── failures ── */
+function renderFailMsgs() {
+  const s = state.summary || {};
+  const bad = (s.sources || []).filter(x => !x.ok);
+  const other = (s.failures || []).filter(f => f.stage !== 'source');
+  $('#failMsgs').innerHTML = bad.map(x => `<div class="failmsg">⚠ <b>Search failed:</b> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}</a> <span class="muted">— ${esc(x.error || 'unknown error')}</span></div>`).join('')
+    + other.map(f => `<div class="failmsg">⚠ <b>${esc(f.stage)} error:</b> ${esc(f.name)} <span class="muted">— ${esc(f.error)}</span></div>`).join('');
+}
 function renderFails() {
   const s = state.summary || {};
+  $('#statusHint').textContent = s.runDate ? `run of ${s.runDate}${s.finished ? `, finished ${new Date(s.finished).toLocaleString()}` : ''}` : '';
   const srcs = s.sources || [], fails = s.failures || [];
   const other = fails.filter(f => f.stage !== 'source');
   $('#fails').innerHTML = `
@@ -663,7 +681,7 @@ function drawCalChart() {
   else calChart = new Chart($('#calChart'), { data, options: opts });
 }
 
-function renderAll() { const l = filtered(); renderTiles(l); renderChart(l); renderTable(l); renderCalibration(); renderFails(); renderSites(); }
+function renderAll() { const l = filtered(); renderFailMsgs(); renderChart(l); renderTable(l); renderCalibration(); renderFails(); renderSites(); }
 
 /* ── search sites editor ── */
 const DEFAULT_SOURCES = [
@@ -883,6 +901,7 @@ function showTab(name) {
   document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
   document.querySelectorAll('.results-only').forEach(el => el.hidden = name !== 'results');
   if (name === 'results' && chart) chart.resize();
+  if (name === 'settings') { if (typeof calChart !== 'undefined' && calChart) calChart.resize(); else if (state.wines.length) drawCalChart(); }
   if (name === 'debug' && !dbg.loadedOnce) loadDebugList();
 }
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
@@ -1012,11 +1031,10 @@ $('#dbgFile').addEventListener('change', async (e) => {
 });
 
 /* ── events ── */
-['#q', '#retailer', '#criticSel', '#onlyScored', '#onlyHi', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
+['#q', '#retailer', '#criticSel', '#typeSel', '#onlyScored', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
 $('#yAxis').addEventListener('change', (e) => { state.y = e.target.value; renderChart(filtered()); });
 $('#scoreMode').addEventListener('change', (e) => { state.mode = e.target.value; applyCalibration(); renderAll(); });
 $('#calSel').addEventListener('change', drawCalChart);
-$('#thr').addEventListener('input', () => { state.thr = Number($('#thr').value) || 0; renderAll(); });
 $('#runSel').addEventListener('change', (e) => loadRun(e.target.value).catch(err => status(err.message)));
 document.querySelectorAll('#tbl th').forEach(th => th.addEventListener('click', () => {
   const k = th.dataset.k;
