@@ -65,20 +65,53 @@
   button.primary { background: var(--wine); color: #fff; border-color: var(--wine); }
   button.primary:disabled { background: #c9b3ba; border-color: #c9b3ba; cursor: not-allowed; }
   .dirty { color: #a15c00; font-weight: 600; }
+  nav.tabs { display: flex; gap: 4px; margin-left: 8px; }
+  nav.tabs a { padding: 6px 14px; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 600; border: 1px solid transparent; }
+  nav.tabs a:hover { color: var(--wine); }
+  nav.tabs a.active { background: var(--wine-soft); color: var(--wine); border-color: #ead3dc; }
+  nav.tabs a .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); margin-left: 5px; vertical-align: 2px; }
+  .tab[hidden], .results-only[hidden], nav.tabs a .dot[hidden] { display: none !important; }
+  .form { display: grid; grid-template-columns: 220px 1fr; gap: 14px 18px; align-items: start; max-width: 980px; }
+  .form > label { font-weight: 600; padding-top: 6px; }
+  .form .help { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .seg label { padding: 6px 12px; cursor: pointer; border-right: 1px solid var(--line); font-size: 13px; }
+  .seg label:last-child { border-right: 0; }
+  .seg input { display: none; }
+  .seg label:has(input:checked) { background: var(--wine); color: #fff; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 99px; background: var(--wine-soft); color: var(--wine); font-size: 13px; }
+  .chip button { border: 0; background: transparent; color: var(--wine); padding: 0 4px; font-size: 14px; line-height: 1; cursor: pointer; }
+  .chip button:hover { color: var(--bad); }
+  .keychip { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; margin: 2px 4px 2px 0; }
+  .keychip.on { background: var(--good-soft); color: var(--great); } .keychip.off { background: #f6e5e3; color: var(--bad); }
+  .kv { display: grid; grid-template-columns: 170px 1fr; gap: 4px 14px; font-size: 13px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-word; }
+  .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } @media (max-width: 1000px) { .cols2 { grid-template-columns: 1fr; } }
+  pre.log { background: #1e1a1c; color: #e9e2e4; padding: 10px 12px; border-radius: 10px; max-height: 560px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; margin: 0; white-space: pre-wrap; }
+  pre.log .warn { color: #ffcf6e; } pre.log .error { color: #ff8a80; } pre.log .ts { color: #8d7f84; }
+  pre.snip { background: #f7f2f4; padding: 8px 10px; border-radius: 8px; font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-height: 240px; overflow: auto; margin: 6px 0 0; }
+  td.ok { color: var(--good); font-weight: 600; } td.fail { color: var(--bad); font-weight: 600; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-all; }
+  .crash { background: #fdecea; border: 1px solid #f5c2bd; color: #7d1c14; border-radius: 10px; padding: 10px 14px; white-space: pre-wrap; font: 12px ui-monospace, Consolas, monospace; }
 </style>
 </head>
 <body>
 <header>
   <h1>🍷 Wine Bargains</h1>
-  <span class="sub" id="subtitle">—</span>
+  <nav class="tabs">
+    <a href="#results" data-tab="results">Results</a>
+    <a href="#settings" data-tab="settings">Settings <span class="dot" id="settingsDot" hidden></span></a>
+    <a href="#debug" data-tab="debug">Debug</a>
+  </nav>
+  <span class="sub results-only" id="subtitle">—</span>
   <span class="spacer"></span>
-  <label class="muted small">Run <select id="runSel"></select></label>
-  <label class="muted small">Bargain ≥ <input id="thr" type="number" min="0" max="80" step="1" style="width:64px"> %</label>
-  <label class="btn small">Load JSON…<input id="file" type="file" accept=".json" hidden></label>
+  <label class="muted small results-only">Run <select id="runSel"></select></label>
+  <label class="muted small results-only" title="View filter only — the threshold wine.js uses for the email is on the Settings tab">Highlight ≥ <input id="thr" type="number" min="0" max="80" step="1" style="width:64px"> %</label>
+  <label class="btn small results-only">Load JSON…<input id="file" type="file" accept=".json" hidden></label>
   <span id="status"></span>
 </header>
 
-<main>
+<main class="tab" id="tab-results">
   <section class="tiles" id="tiles"></section>
 
   <section class="panel">
@@ -120,6 +153,75 @@
     </div>
   </section>
 
+  <section class="panel" id="failPanel">
+    <h2>Failed searches</h2>
+    <div id="fails"></div>
+  </section>
+</main>
+
+<main class="tab" id="tab-settings" hidden>
+  <section class="panel">
+    <h2>Email <span class="hint">the bargain table and failed searches are emailed after each run</span></h2>
+    <div class="form">
+      <label for="optEmailOn">Send email</label>
+      <div><label style="font-weight:400"><input type="checkbox" id="optEmailOn"> Email the results after each run</label></div>
+
+      <label>Recipients</label>
+      <div>
+        <div id="emailChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"></div>
+        <div style="display:flex;gap:8px">
+          <input type="email" id="emailNew" placeholder="name@example.com (press Enter, or paste several)" style="flex:1;max-width:420px">
+          <button id="emailAdd">Add</button>
+        </div>
+        <div class="help" id="emailHelp"></div>
+        <div class="help">Sent from <code>SMTP_USER</code> (or <code>EMAIL_FROM</code>) in <code>.env</code>. The list is saved in Firebase (<code>wine_config/settings</code>); wine.js reads it at the start of each run.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Scraping &amp; pricing options <span class="hint">read by wine.js at the start of each run (Firebase wine_config/settings)</span></h2>
+    <div class="form">
+      <label>Use HasData</label>
+      <div>
+        <div class="seg" id="optHasdata">
+          <label><input type="radio" name="hasdata" value="off">Off</label>
+          <label><input type="radio" name="hasdata" value="fallback">As fallback</label>
+          <label><input type="radio" name="hasdata" value="first">Always first</label>
+          <label><input type="radio" name="hasdata" value="only">HasData only</label>
+        </div>
+        <div class="help" id="hasdataHelp"></div>
+        <div class="help">Applies to Total Wine and other HTML sites. Shopify stores (Bin Ends) are always read directly from their product feed, which uses no HasData credits.
+          Needs <code>HASDATA_API_KEY</code> or <code>HASDATA_APIKEY</code> in <code>.env</code><span id="hasdataKeyNote"></span>.</div>
+      </div>
+
+      <label for="optPlaywright">Headless browser fallback</label>
+      <div><label style="font-weight:400"><input type="checkbox" id="optPlaywright"> Use Playwright when other methods fail</label>
+        <div class="help">Needs <code>npm i playwright</code> and <code>npx playwright install chromium</code> on the machine running wine.js.</div></div>
+
+      <label for="optAi">National-average price lookup</label>
+      <div><select id="optAi">
+          <option value="auto">Auto: ChatGPT if OPENAI_APIKEY is set, otherwise Claude</option>
+          <option value="openai">ChatGPT (OpenAI) only</option>
+          <option value="claude">Claude only</option>
+          <option value="off">Off (overrides, cache and retailer prices only)</option>
+        </select>
+        <div class="help">Lookups are cached for the number of days below, so only new wines cost API credit.</div></div>
+
+      <label for="optAiMax">Max new AI lookups per run</label>
+      <div><input type="number" id="optAiMax" min="0" step="10" style="width:110px"> wines <div class="help">Cost guard. The first run over all sites is roughly 550 wines.</div></div>
+
+      <label for="optTwPages">Max listing pages per site</label>
+      <div><input type="number" id="optTwPages" min="1" max="100" step="1" style="width:110px"> pages <div class="help">Total Wine shows 24 wines per page.</div></div>
+
+      <label for="optBargain">Bargain threshold</label>
+      <div><input type="number" id="optBargain" min="0" max="90" step="1" style="width:110px"> % below national average <div class="help">Used for the email and saved with each run.</div></div>
+
+      <label for="optTtl">Reuse price lookups for</label>
+      <div><input type="number" id="optTtl" min="0" max="365" step="1" style="width:110px"> days</div>
+    </div>
+  </section>
+
   <section class="panel" id="sitesPanel">
     <h2>Search sites <span class="hint">wine.js reads this list from Firebase on its next run · "auto" detects Total Wine / Shopify (e.g. Bin Ends) / other shops</span></h2>
     <div class="tablewrap" style="max-height:none">
@@ -139,19 +241,33 @@
     </div>
     <div class="bar">
       <button id="addSite">+ Add site</button>
-      <button id="resetSites">Reset to defaults</button>
-      <label class="btn">Import JSON…<input id="importSites" type="file" accept=".json" hidden></label>
-      <button id="exportSites">Export wine-sources.json</button>
-      <span class="spacer" style="flex:1"></span>
-      <span id="sitesMsg" class="small muted"></span>
-      <button id="saveSites" class="primary">Save to Firebase</button>
+      <button id="resetSites">Reset sites to defaults</button>
     </div>
   </section>
 
-  <section class="panel" id="failPanel">
-    <h2>Failed searches</h2>
-    <div id="fails"></div>
+
+  <section class="panel" style="position:sticky;bottom:12px;z-index:5;box-shadow:0 4px 18px rgba(60,20,35,.08)">
+    <div class="bar" style="margin-top:0">
+      <button id="resetOpts">Reset options to defaults</button>
+      <label class="btn">Import JSON…<input id="importSites" type="file" accept=".json" hidden></label>
+      <button id="exportSites" title="For running wine.js without Firebase: put this file next to wine.js">Export wine-sources.json</button>
+      <span class="spacer" style="flex:1"></span>
+      <span id="sitesMsg" class="small muted"></span>
+      <button id="saveSites" class="primary">Save settings</button>
+    </div>
   </section>
+</main>
+
+<main class="tab" id="tab-debug" hidden>
+  <section class="panel">
+    <div class="controls" style="margin:0">
+      <label>Run <select id="dbgSel" style="min-width:330px"></select></label>
+      <button id="dbgRefresh">↻ Refresh</button>
+      <label class="btn">Load wine-debug.json…<input id="dbgFile" type="file" accept=".json" hidden></label>
+      <span id="dbgStatus" class="small muted"></span>
+    </div>
+  </section>
+  <div id="dbgBody"><div class="panel empty">No debug log loaded yet.</div></div>
 </main>
 
 <script>
@@ -378,6 +494,56 @@ const DEFAULT_SOURCES = [
 ];
 const KNOWN_RETAILERS = { 'totalwine.com': 'Total Wine', 'binendswine.com': 'Bin Ends', 'wine.com': 'Wine.com', 'klwines.com': 'K&L Wines', 'astorwines.com': 'Astor Wines' };
 const sites = { list: [], saved: '[]' };
+const DEFAULT_OPTS = { hasdataMode: 'fallback', usePlaywright: true, aiProvider: 'auto', aiMaxWines: 400, twMaxPages: 25, bargainPct: 20, refTtlDays: 30, emailEnabled: true, emailTo: [] };
+const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+let emailList = [];
+function renderEmails() {
+  $('#emailChips').innerHTML = emailList.map((e, i) => `<span class="chip">${esc(e)}<button data-i="${i}" title="Remove">✕</button></span>`).join('')
+    || '<span class="muted small">No recipients yet. No email will be sent until you add at least one.</span>';
+  $('#emailHelp').textContent = '';
+}
+function addEmails(text) {
+  const parts = String(text).split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+  const bad = parts.filter(x => !EMAIL_RE.test(x));
+  for (const x of parts) if (EMAIL_RE.test(x) && !emailList.includes(x)) emailList.push(x);
+  renderEmails();
+  if (bad.length) { $('#emailHelp').innerHTML = `<span style="color:var(--bad)">Not a valid address: ${esc(bad.join(', '))}</span>`; $('#emailNew').value = bad.join(', '); }
+  else $('#emailNew').value = '';
+  updateSitesBar();
+}
+const opts = { v: { ...DEFAULT_OPTS }, saved: JSON.stringify(DEFAULT_OPTS) };
+const HASDATA_HELP = {
+  off: 'Never use HasData. Fetches directly, then falls back to the headless browser if that is enabled.',
+  fallback: 'Fetch directly first (free). Use HasData only if Total Wine blocks the request. Recommended.',
+  first: 'Use HasData first (most reliable for Total Wine). If it fails, fall back to a direct fetch, then the browser.',
+  only: 'Use only HasData. Every listing page costs HasData credits, and there is no fallback.',
+};
+function readOpts() {
+  return {
+    hasdataMode: document.querySelector('input[name=hasdata]:checked')?.value || 'fallback',
+    usePlaywright: $('#optPlaywright').checked,
+    aiProvider: $('#optAi').value,
+    aiMaxWines: Math.max(0, Number($('#optAiMax').value) || 0),
+    twMaxPages: Math.max(1, Number($('#optTwPages').value) || 1),
+    bargainPct: Math.max(0, Number($('#optBargain').value) || 0),
+    refTtlDays: Math.max(0, Number($('#optTtl').value) || 0),
+    emailEnabled: $('#optEmailOn').checked,
+    emailTo: [...emailList],
+  };
+}
+function writeOpts(v) {
+  const o = { ...DEFAULT_OPTS, ...v };
+  document.querySelectorAll('input[name=hasdata]').forEach(r => r.checked = r.value === o.hasdataMode);
+  $('#optPlaywright').checked = !!o.usePlaywright;
+  $('#optAi').value = o.aiProvider;
+  $('#optAiMax').value = o.aiMaxWines; $('#optTwPages').value = o.twMaxPages;
+  $('#optBargain').value = o.bargainPct; $('#optTtl').value = o.refTtlDays;
+  $('#hasdataHelp').textContent = HASDATA_HELP[o.hasdataMode] || '';
+  $('#optEmailOn').checked = o.emailEnabled !== false;
+  emailList = Array.isArray(o.emailTo) ? o.emailTo.filter(x => EMAIL_RE.test(x)) : [];
+  renderEmails();
+}
+const optsDirty = () => JSON.stringify(readOpts()) !== opts.saved;
 
 function detectType(url) {
   try {
@@ -389,7 +555,7 @@ function detectType(url) {
 }
 function validUrl(u) { try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; } }
 const clean = (s) => ({ retailer: s.retailer || '', label: s.label || '', url: (s.url || '').trim(), type: s.type || 'auto', pack: Number(s.pack) || 1, enabled: s.enabled !== false });
-const isDirty = () => JSON.stringify(sites.list.map(clean)) !== sites.saved;
+const isDirty = () => JSON.stringify(sites.list.map(clean)) !== sites.saved || optsDirty();
 
 async function loadSites() {
   let list = null;
@@ -399,6 +565,13 @@ async function loadSites() {
   }
   sites.list = (list && list.length ? list : DEFAULT_SOURCES).map(clean);
   sites.saved = JSON.stringify(sites.list);
+  let o = {};
+  if (db) {
+    try { const d = await db.collection('wine_config').doc('settings').get(); if (d.exists) o = d.data(); }
+    catch (e) { setSitesMsg('Could not load options: ' + e.message); }
+  }
+  writeOpts(o);
+  opts.saved = JSON.stringify(readOpts());
   renderSites();
 }
 
@@ -440,11 +613,14 @@ function setSitesMsg(t, cls = '') { const m = $('#sitesMsg'); m.textContent = t;
 function updateSitesBar() {
   const bad = sites.list.some((s, i) => !validUrl(s.url) || sites.list.findIndex(x => x.url.trim() === s.url.trim()) !== i);
   const dirty = isDirty();
-  $('#saveSites').disabled = !db || !dirty || bad;
+  $('#saveSites').disabled = !db || !dirty || bad || !!$('#emailNew').value.trim();
   $('#saveSites').title = !db ? 'Firebase not configured — use Export and put wine-sources.json next to wine.js' : bad ? 'Fix invalid or duplicate URLs first' : '';
+  const pendingEmail = $('#emailNew').value.trim();
   if (bad) setSitesMsg('Fix the highlighted URL(s) before saving', 'dirty');
+  else if (pendingEmail) setSitesMsg('Click "Add" (or press Enter) for the address you typed, or clear it', 'dirty');
   else if (dirty) setSitesMsg(db ? 'Unsaved changes' : 'Unsaved changes — Firebase not configured, use Export', 'dirty');
-  else setSitesMsg(`${sites.list.filter(s => s.enabled).length} of ${sites.list.length} sites enabled`);
+  else setSitesMsg(`${sites.list.filter(s => s.enabled).length} of ${sites.list.length} sites enabled · HasData: ${readOpts().hasdataMode}`);
+  $('#settingsDot').hidden = !dirty;
 }
 
 document.querySelector('#sites tbody').addEventListener('input', (e) => {
@@ -470,6 +646,20 @@ document.querySelector('#sites tbody').addEventListener('click', (e) => {
   }
   renderSites();
 });
+$('#tab-settings').addEventListener('input', (e) => {
+  if (e.target.closest('#sites')) return;
+  $('#hasdataHelp').textContent = HASDATA_HELP[readOpts().hasdataMode] || '';
+  updateSitesBar();
+});
+$('#emailAdd').addEventListener('click', () => addEmails($('#emailNew').value));
+$('#emailNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addEmails(e.target.value); } });
+$('#emailNew').addEventListener('paste', () => setTimeout(() => { if (/[\s,;]/.test($('#emailNew').value.trim())) addEmails($('#emailNew').value); }, 0));
+$('#emailChips').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  emailList.splice(+b.dataset.i, 1); renderEmails(); updateSitesBar();
+});
+$('#resetOpts').addEventListener('click', () => { writeOpts({ ...DEFAULT_OPTS, emailTo: emailList, emailEnabled: $('#optEmailOn').checked }); updateSitesBar(); }); // keeps recipients
+
 function confirmRemove(s) { return !s.url || window.confirm(`Remove "${s.label || s.url}"?`); }
 
 $('#addSite').addEventListener('click', () => {
@@ -483,25 +673,175 @@ $('#resetSites').addEventListener('click', () => {
 });
 $('#saveSites').addEventListener('click', async () => {
   const list = sites.list.map(clean).filter(s => s.url);
+  const o = readOpts();
   try {
     $('#saveSites').disabled = true; setSitesMsg('Saving…');
-    await db.collection('wine_config').doc('sources').set({ sources: list, updatedAt: new Date().toISOString() });
-    sites.list = list; sites.saved = JSON.stringify(list);
-    renderSites(); setSitesMsg(`Saved ${list.length} sites — used on the next wine.js run`);
+    const now = new Date().toISOString();
+    await db.collection('wine_config').doc('sources').set({ sources: list, updatedAt: now });
+    await db.collection('wine_config').doc('settings').set({ ...o, updatedAt: now });
+    sites.list = list; sites.saved = JSON.stringify(list); opts.saved = JSON.stringify(o);
+    renderSites(); setSitesMsg(`Saved ${list.length} sites and options — used on the next wine.js run`);
   } catch (e) { setSitesMsg('Save failed: ' + e.message, 'dirty'); updateSitesBar(); }
 });
 $('#exportSites').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify({ sources: sites.list.map(clean).filter(s => s.url) }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ settings: readOpts(), sources: sites.list.map(clean).filter(s => s.url) }, null, 2)], { type: 'application/json' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'wine-sources.json' });
   a.click(); URL.revokeObjectURL(a.href);
 });
 $('#importSites').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  try { const j = JSON.parse(await f.text()); sites.list = (j.sources || j).map(clean); renderSites(); setSitesMsg(`Imported ${sites.list.length} sites — not saved yet`, 'dirty'); }
+  try { const j = JSON.parse(await f.text()); sites.list = (j.sources || j).map(clean); if (j.settings) writeOpts(j.settings); renderSites(); setSitesMsg(`Imported ${sites.list.length} sites${j.settings ? ' and options' : ''} — not saved yet`, 'dirty'); }
   catch (err) { setSitesMsg('Import failed: ' + err.message, 'dirty'); }
   e.target.value = '';
 });
 window.addEventListener('beforeunload', (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ── tabs ── */
+function showTab(name) {
+  if (!['results', 'settings', 'debug'].includes(name)) name = 'results';
+  document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + name);
+  document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
+  document.querySelectorAll('.results-only').forEach(el => el.hidden = name !== 'results');
+  if (name === 'results' && chart) chart.resize();
+  if (name === 'debug' && !dbg.loadedOnce) loadDebugList();
+}
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+
+/* ── debug viewer ── */
+const dbg = { loadedOnce: false, data: null, logLevel: 'all', logQ: '', reqFailedOnly: false };
+const fmtMs = (ms) => ms == null ? '—' : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
+const fmtT = (ms) => ms == null ? '' : `+${(ms / 1000).toFixed(1)}s`;
+const fmtDate = (iso) => iso ? new Date(iso).toLocaleString() : '—';
+
+async function loadDebugList() {
+  dbg.loadedOnce = true;
+  if (!db) { $('#dbgStatus').textContent = 'Firebase not configured — use "Load wine-debug.json…" (written next to wine.js on every run)'; return; }
+  $('#dbgStatus').textContent = 'Loading…';
+  try {
+    const snap = await db.collection('wine_debug_index').orderBy('startedAt', 'desc').limit(30).get();
+    const runs = snap.docs.map(d => d.data());
+    $('#dbgSel').innerHTML = runs.map(r => `<option value="${esc(r.runId)}">${esc(fmtDate(r.startedAt))} · ${r.wines} wines · ${r.failures} failures${r.crashed ? ' · CRASHED' : ''}${r.dryRun ? ' · dry run' : ''}</option>`).join('');
+    if (!runs.length) { $('#dbgStatus').textContent = 'No debug logs yet. They are saved on the next wine.js run.'; return; }
+    await loadDebug(runs[0].runId);
+  } catch (e) { $('#dbgStatus').textContent = 'Error: ' + e.message; }
+}
+async function loadDebug(runId) {
+  $('#dbgStatus').textContent = 'Loading…';
+  const d = await db.collection('wine_debug').doc(runId).get();
+  if (!d.exists) { $('#dbgStatus').textContent = 'That debug log was deleted (only the newest 30 are kept)'; return; }
+  dbg.data = d.data(); renderDebug();
+  $('#dbgStatus').textContent = '';
+}
+
+function renderDebug() {
+  const d = dbg.data; if (!d) return;
+  const sum = d.summary || {};
+  const srcs = sum.sources || [];
+  const fails = d.failures || [];
+  const attempts = d.attempts || [], ai = d.ai || [], reqs = d.requests || [], logs = d.logs || [];
+  const usage = ai.reduce((a, x) => { const u = x.usage || {}; a.in += u.input_tokens || u.prompt_tokens || 0; a.out += u.output_tokens || u.completion_tokens || 0; return a; }, { in: 0, out: 0 });
+  const stratUsed = attempts.filter(a => a.ok).reduce((m, a) => (m[a.strategy] = (m[a.strategy] || 0) + 1, m), {});
+  const hasdataCalls = attempts.filter(a => a.strategy === 'hasdata' && !/not set/.test(a.error || '')).length; // skipped (no key) isn't a call
+
+  $('#dbgBody').innerHTML = `
+  ${d.crashed ? `<div class="crash"><b>Run crashed</b>\n${esc(d.error || '')}</div>` : ''}
+  ${d.truncated ? `<div class="panel small muted">Some log lines and page snippets were trimmed to fit Firestore's 1 MB document limit. The full log is in wine-debug.json next to wine.js.</div>` : ''}
+  <section class="tiles">
+    <div class="tile"><div class="k">Started</div><div class="v" style="font-size:17px">${esc(fmtDate(d.startedAt))}</div><div class="d">took ${fmtMs(d.durationMs)}${d.dryRun ? ' · dry run' : ''}</div></div>
+    <div class="tile ${srcs.some(x => !x.ok) ? 'bad' : 'good'}"><div class="k">Sites OK</div><div class="v">${srcs.filter(x => x.ok).length}/${srcs.length}</div><div class="d">${sum.totalWines ?? 0} wines · ${sum.bargains ?? 0} bargains</div></div>
+    <div class="tile ${fails.length ? 'bad' : ''}"><div class="k">Failures</div><div class="v">${fails.length}</div><div class="d">${fails.filter(f => f.stage === 'source').length} site · ${fails.filter(f => f.stage === 'reference').length} price lookup</div></div>
+    <div class="tile"><div class="k">HasData calls</div><div class="v">${hasdataCalls}</div><div class="d">mode: ${esc(d.settings?.hasdataMode || '—')} · wins: ${Object.entries(stratUsed).map(([k, v]) => `${k} ${v}`).join(', ') || '—'}</div></div>
+    <div class="tile"><div class="k">AI lookups</div><div class="v">${ai.length}</div><div class="d">${ai.reduce((a, x) => a + (x.found || 0), 0)} prices found · ${usage.in + usage.out ? `${(usage.in / 1000).toFixed(1)}k in / ${(usage.out / 1000).toFixed(1)}k out tokens` : 'no token data'}</div></div>
+  </section>
+
+  <div class="cols2">
+    <section class="panel"><h2>Run</h2>
+      <dl class="kv">
+        <dt>Run ID</dt><dd class="mono">${esc(d.runId)}</dd>
+        <dt>Machine</dt><dd>${esc(d.host)} · ${esc(d.platform)} · Node ${esc(d.node)}</dd>
+        <dt>Arguments</dt><dd class="mono">${esc((d.argv || []).join(' ') || '(none)')}</dd>
+        <dt>Email / Firebase</dt><dd>${d.noEmail ? 'email off' : 'email on'} · ${d.noFirebase ? 'Firebase off' : 'Firebase on'}</dd>
+        <dt>Settings from</dt><dd>${esc(d.settingsFrom || '—')}</dd>
+        <dt>Sites from</dt><dd>${esc(d.sourcesFrom || '—')}</dd>
+        <dt>Price lookups</dt><dd>${d.reference ? `${d.reference.uniqueWines} unique wines · ${d.reference.fromCache} from cache · ${d.reference.fromOverride} overrides · ${d.reference.freshLookups} new` : '—'}</dd>
+        <dt>Keys in .env</dt><dd>${Object.entries(d.envPresent || {}).map(([k, v]) => `<span class="keychip ${v ? 'on' : 'off'}">${v ? '✓' : '✗'} ${esc(k)}</span>`).join('')}</dd>
+      </dl>
+    </section>
+    <section class="panel"><h2>Settings used</h2>
+      <dl class="kv">${Object.entries(d.settings || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(JSON.stringify(v))}</dd>`).join('') || '<dd class="muted">—</dd>'}</dl>
+    </section>
+  </div>
+
+  <section class="panel"><h2>Sites</h2>
+    <table><thead><tr><th>Site</th><th class="num">Wines</th><th>Method</th><th>Status</th></tr></thead><tbody>
+    ${srcs.map(x => `<tr><td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}</a></td><td class="num">${x.count}</td><td>${esc(x.method || '—')}</td>
+      <td class="${x.ok ? 'ok' : 'fail'}">${x.ok ? 'OK' : 'FAILED'} <span class="small muted" style="font-weight:400">${esc(x.error || '')}</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No sites recorded.</td></tr>'}
+    </tbody></table>
+  </section>
+
+  <section class="panel"><h2>Fetch attempts <span class="hint">each listing page tried with each method · expand a failed row to see what the page actually returned</span></h2>
+    <div class="tablewrap" style="max-height:480px"><table><thead><tr><th>Time</th><th>Method</th><th>URL</th><th class="num">Took</th><th class="num">Wines</th><th>Parser</th><th>Result</th></tr></thead><tbody>
+    ${attempts.map(a => `<tr><td class="small muted">${fmtT(a.t)}</td><td><b>${esc(a.strategy)}</b></td><td class="mono">${esc(a.url)}</td><td class="num">${fmtMs(a.ms)}</td>
+      <td class="num">${a.products}${a.total ? `<span class="muted small"> / ${a.total}</span>` : ''}</td><td class="small">${esc(a.parser || '')}</td>
+      <td class="${a.ok ? 'ok' : 'fail'}">${a.ok ? 'OK' : 'FAILED'}${a.error ? `<div class="small" style="font-weight:400">${esc(a.error)}</div>` : ''}
+        ${a.snippet ? `<details><summary class="small" style="font-weight:400;cursor:pointer">page content</summary><pre class="snip">${esc(a.snippet)}</pre></details>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No HTML fetches (Shopify sites use their product feed, listed under HTTP requests).</td></tr>'}
+    </tbody></table></div>
+  </section>
+
+  <section class="panel"><h2>AI price lookups</h2>
+    <div class="tablewrap" style="max-height:480px"><table><thead><tr><th>Time</th><th>Provider</th><th class="num">Wines</th><th class="num">Found</th><th class="num">Took</th><th class="num">Tokens</th><th>Result</th></tr></thead><tbody>
+    ${ai.map(x => { const u = x.usage || {}; const tin = u.input_tokens || u.prompt_tokens, tout = u.output_tokens || u.completion_tokens;
+      return `<tr><td class="small muted">${fmtT(x.t)}</td><td>${esc(x.provider)} <span class="muted small">${esc(x.model)}</span></td><td class="num">${x.n}</td><td class="num">${x.found}</td><td class="num">${fmtMs(x.ms)}</td>
+      <td class="num small">${tin ? `${tin} / ${tout}` : '—'}</td>
+      <td class="${x.ok ? 'ok' : 'fail'}">${x.ok ? 'OK' : 'FAILED'}${x.error ? `<div class="small" style="font-weight:400">${esc(x.error)}</div>` : ''}
+        <details><summary class="small" style="font-weight:400;cursor:pointer">wines &amp; reply</summary><pre class="snip">${esc((x.wines || []).join('\n'))}\n\n── reply ──\n${esc(x.reply || '(none)')}</pre></details></td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No AI lookups this run.</td></tr>'}
+    </tbody></table></div>
+  </section>
+
+  <section class="panel"><h2>HTTP requests <span class="hint">${reqs.length} total · ${reqs.filter(r => !r.ok).length} failed</span>
+      <label class="small" style="font-weight:400;margin-left:auto"><input type="checkbox" id="reqFailed" ${dbg.reqFailedOnly ? 'checked' : ''}> failed only</label></h2>
+    <div class="tablewrap" style="max-height:400px"><table><thead><tr><th>Time</th><th>Method</th><th>URL</th><th class="num">Status</th><th class="num">Took</th><th>Error</th></tr></thead><tbody id="reqRows"></tbody></table></div>
+  </section>
+
+  <section class="panel"><h2>Failures (${fails.length})</h2>
+    ${fails.length ? `<table><thead><tr><th>Stage</th><th>What</th><th>Error</th></tr></thead><tbody>${fails.map(f => `<tr><td>${esc(f.stage)}</td><td>${esc(f.name)}</td><td class="small">${esc(f.error)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted small">None.</div>'}
+  </section>
+
+  <section class="panel"><h2>Console log <span class="hint">${logs.length} lines</span></h2>
+    <div class="controls">
+      <select id="logLevel"><option value="all">All levels</option><option value="warn">Warnings + errors</option><option value="error">Errors only</option></select>
+      <input type="search" id="logQ" placeholder="Filter log…" style="min-width:240px" value="${esc(dbg.logQ)}">
+      <button id="logCopy">Copy log</button>
+    </div>
+    <pre class="log" id="logPre"></pre>
+  </section>`;
+
+  $('#logLevel').value = dbg.logLevel;
+  $('#logLevel').onchange = (e) => { dbg.logLevel = e.target.value; renderLog(); };
+  $('#logQ').oninput = (e) => { dbg.logQ = e.target.value; renderLog(); };
+  $('#reqFailed').onchange = (e) => { dbg.reqFailedOnly = e.target.checked; renderReqs(); };
+  $('#logCopy').onclick = () => navigator.clipboard.writeText(logs.map(l => `${fmtT(l.t)} [${l.level}] ${l.msg}`).join('\n')).then(() => $('#logCopy').textContent = 'Copied ✓');
+  renderLog(); renderReqs();
+}
+function renderLog() {
+  const q = dbg.logQ.toLowerCase();
+  const lv = { all: ['log', 'warn', 'error'], warn: ['warn', 'error'], error: ['error'] }[dbg.logLevel];
+  const lines = (dbg.data.logs || []).filter(l => lv.includes(l.level) && (!q || l.msg.toLowerCase().includes(q)));
+  $('#logPre').innerHTML = lines.map(l => `<span class="ts">${fmtT(l.t).padStart(8)}</span> <span class="${l.level}">${esc(l.msg)}</span>`).join('\n') || '<span class="ts">(no matching lines)</span>';
+}
+function renderReqs() {
+  const rows = (dbg.data.requests || []).filter(r => !dbg.reqFailedOnly || !r.ok);
+  $('#reqRows').innerHTML = rows.map(r => `<tr><td class="small muted">${fmtT(r.t)}</td><td>${esc(r.method)}</td><td class="mono">${esc(r.url)}</td>
+    <td class="num ${r.ok ? 'ok' : 'fail'}">${r.status ?? '—'}</td><td class="num">${fmtMs(r.ms)}</td><td class="small">${esc(r.error || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">None.</td></tr>';
+}
+$('#dbgSel').addEventListener('change', (e) => loadDebug(e.target.value).catch(err => $('#dbgStatus').textContent = err.message));
+$('#dbgRefresh').addEventListener('click', () => loadDebugList());
+$('#dbgFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { dbg.data = JSON.parse(await f.text()); renderDebug(); $('#dbgStatus').textContent = `Loaded ${f.name}`; }
+  catch (err) { $('#dbgStatus').textContent = 'Could not read file: ' + err.message; }
+  e.target.value = '';
+});
 
 /* ── events ── */
 ['#q', '#retailer', '#onlyBargains', '#hideNoRef', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
@@ -519,6 +859,7 @@ $('#file').addEventListener('change', async (e) => {
   status(`Loaded ${f.name}`);
 });
 
+showTab(location.hash.slice(1));
 loadSites();
 loadRuns().catch(err => { console.error(err); status('Firebase error: ' + err.message); showEmpty(); });
 </script>
