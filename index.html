@@ -48,6 +48,11 @@
   .crit.tier1 { background: var(--wine-soft); color: var(--wine); font-weight: 600; }
   .score { font-weight: 700; font-size: 15px; }
   .score.hi { color: var(--good); }
+  .crit .cal { color: var(--muted); font-weight: 400; margin-left: 3px; }
+  .crit .cal b { color: var(--ink); }
+  .alt { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+  #calTbl td, #calTbl th { padding: 5px 8px; }
+  .calwrap { position: relative; height: 340px; }
   tr.hl td { outline: 2px solid var(--wine); outline-offset: -2px; }
   td a { color: var(--wine); text-decoration: none; } td a:hover { text-decoration: underline; }
   .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; background: var(--wine-soft); color: var(--wine); white-space: nowrap; }
@@ -109,6 +114,10 @@
   <span class="spacer"></span>
   <label class="muted small results-only">Run <select id="runSel"></select></label>
   <label class="muted small results-only" title="View only — the threshold wine.js uses for the email is on the Settings tab">Highlight ≥ <input id="thr" type="number" min="80" max="100" step="1" style="width:64px"> pts</label>
+  <label class="muted small results-only" title="How 'best score' is chosen for each wine">Best score <select id="scoreMode">
+      <option value="raw">highest raw score</option>
+      <option value="cal">highest WS-calibrated score</option>
+    </select></label>
   <label class="btn small results-only">Load JSON…<input id="file" type="file" accept=".json" hidden></label>
   <span id="status"></span>
 </header>
@@ -148,12 +157,33 @@
           <th data-k="vintage">Vintage</th>
           <th data-k="retailer">Retailer</th>
           <th data-k="price" class="num">Price/btl</th>
-          <th data-k="criticScore" class="num sorted">Best score</th>
-          <th data-k="criticRank">Critics <span class="muted" style="font-weight:400">(most respected first)</span></th>
+          <th data-k="best" class="num sorted" id="bestHdr">Best score</th>
+          <th data-k="criticRank">Critics <span class="muted" style="font-weight:400">(most respected first · raw → WS-calibrated)</span></th>
           <th data-k="rating" class="num">Customer rating</th>
         </tr></thead>
         <tbody></tbody>
       </table>
+    </div>
+  </section>
+
+  <section class="panel" id="calPanel">
+    <h2>Critic calibration to Wine Spectator
+      <span class="hint">3rd-order polynomial per critic, fitted on wines that critic and Wine Spectator both scored (current run)</span></h2>
+    <div class="cols2">
+      <div>
+        <div class="controls"><label>Critic <select id="calSel"></select></label><span id="calInfo" class="small muted"></span></div>
+        <div class="calwrap"><canvas id="calChart"></canvas></div>
+        <div class="legend"><span><i style="background:var(--wine)"></i>wines scored by both</span><span>— fitted curve</span><span>┄ no change (y = x)</span></div>
+      </div>
+      <div>
+        <table id="calTbl"><thead><tr><th>Critic</th><th class="num">Pairs</th><th>Fit</th><th class="num">R²</th><th class="num">RMSE</th>
+          <th class="num">88→</th><th class="num">90→</th><th class="num">92→</th><th class="num">94→</th><th class="num">96→</th></tr></thead><tbody></tbody></table>
+        <div class="help small muted" style="margin-top:8px">
+          The fit order drops to quadratic or linear when there are too few pairs (it needs at least 2 more pairs than the order),
+          or when the cubic doesn't keep rising across the scores seen (a higher critic score should never calibrate lower). Critics with no pairs are left uncalibrated.
+          Outside the range of scores seen in the pairs, the curve is continued in a straight line, and calibrated scores are kept between 80 and 100.
+          Scores are whole points, so with small samples the curve can be noisy. Check the pair count before trusting a fit.</div>
+      </div>
     </div>
   </section>
 
@@ -292,7 +322,7 @@ const fmt$ = (n) => n == null ? '—' : '$' + Number(n).toLocaleString(undefined
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const status = (t) => $('#status').textContent = t;
 
-const state = { wines: [], summary: null, sortK: 'criticScore', sortAsc: false, thr: 93, highlight: null, y: 'critic' };
+const state = { wines: [], summary: null, sortK: 'best', sortAsc: false, thr: 93, highlight: null, y: 'critic', mode: 'raw', calib: {} };
 let chart;
 
 // Most respected first (same order wine.js uses): Vinous, Wine Advocate, Wine Spectator, Jancis Robinson, …
@@ -301,7 +331,89 @@ const CRITIC_NAMES = { V: 'Vinous', RP: 'Wine Advocate', WS: 'Wine Spectator', J
   BH: 'Burghound', 'W&S': 'Wine & Spirits', JH: 'James Halliday', TA: 'Tim Atkin', F: 'Falstaff', GP: 'Guía Peñín', WW: 'Wilfred Wong', TP: 'Tasting Panel' };
 const TIER1 = new Set(['V', 'RP', 'WS', 'JR']);
 const critRank = (w) => (w.criticScores && w.criticScores.length ? CRITIC_ORDER.indexOf(w.criticScores[0].key) : 99);
-function isHi(w) { return w.criticScore != null && w.criticScore >= state.thr; }
+function isHi(w) { return w.best != null && w.best >= state.thr; }
+
+/* ── WS calibration: least-squares polynomial (degree ≤ 3) per critic, x = critic score, y = Wine Spectator score ── */
+function polyfit(xs, ys, deg) {
+  const n = xs.length, mx = xs.reduce((a, b) => a + b, 0) / n;
+  const sx = Math.sqrt(xs.reduce((a, x) => a + (x - mx) ** 2, 0) / n) || 1;      // centre + scale x for numerical stability
+  const z = xs.map(x => (x - mx) / sx), m = deg + 1;
+  const A = Array.from({ length: m }, () => new Array(m + 1).fill(0));
+  for (let i = 0; i < n; i++) {
+    const pw = Array.from({ length: m }, (_, k) => z[i] ** k);
+    for (let r = 0; r < m; r++) { for (let c = 0; c < m; c++) A[r][c] += pw[r] * pw[c]; A[r][m] += pw[r] * ys[i]; }
+  }
+  for (let c = 0; c < m; c++) {                                                    // Gaussian elimination, partial pivoting
+    let p = c; for (let r = c + 1; r < m; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    if (Math.abs(A[c][c]) < 1e-12) return null;                                    // singular (e.g. all x identical)
+    for (let r = 0; r < m; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k <= m; k++) A[r][k] -= f * A[c][k]; }
+  }
+  const coef = A.map((row, i) => row[m] / A[i][i]);
+  const f = (x) => coef.reduce((a, cf, k) => a + cf * ((x - mx) / sx) ** k, 0);
+  const df = (x) => coef.reduce((a, cf, k) => a + (k ? cf * k * ((x - mx) / sx) ** (k - 1) / sx : 0), 0);
+  return { coef, mx, sx, f, df };
+}
+function fitCalibration(wines) {
+  const pairs = {};                                       // critic key → [{x, y, w}]
+  for (const w of wines) {
+    const ws = (w.criticScores || []).find(c => c.key === 'WS');
+    if (!ws) continue;
+    for (const c of w.criticScores) if (c.key !== 'WS') (pairs[c.key] = pairs[c.key] || []).push({ x: c.points, y: ws.points, w });
+  }
+  const out = { WS: { key: 'WS', n: null, deg: 'identity', map: (x) => x } };
+  const keys = new Set(wines.flatMap(w => (w.criticScores || []).map(c => c.key)));
+  for (const key of keys) {
+    if (key === 'WS') continue;
+    const P = pairs[key] || [];
+    const xs = P.map(p => p.x), ys = P.map(p => p.y);
+    const distinct = new Set(xs).size;
+    const lo0 = Math.min(...xs), hi0 = Math.max(...xs);
+    // a higher critic score must never calibrate lower: use the highest order (≤3) that is non-decreasing over the data
+    const increasing = (ft) => {
+      if (ft.df(lo0) <= 0 || ft.df(hi0) <= 0) return false;
+      for (let x = lo0; x < hi0; x += 0.25) if (ft.f(x + 0.25) < ft.f(x) - 1e-6) return false;
+      return true;
+    };
+    const maxDeg = Math.min(3, P.length - 2, distinct - 1);
+    let deg = maxDeg, fit = null, note = null;
+    for (; deg >= 1; deg--) {
+      const ft = polyfit(xs, ys, deg);
+      if (ft && increasing(ft)) { fit = ft; break; }
+      if (ft && deg === 3) note = 'cubic bent downward';
+      else if (ft && !note) note = `${['', 'linear', 'quadratic', 'cubic'][deg]} not increasing`;
+    }
+    if (fit && deg === maxDeg) note = maxDeg < 3 ? `only ${P.length} pairs` : null;
+    if (!fit && P.length) {                                // 1–2 pairs or one distinct x: shift by the mean difference
+      const off = ys.reduce((a, y, i) => a + (y - xs[i]), 0) / P.length;
+      out[key] = { key, n: P.length, deg: 'offset', off, pairs: P, map: (x) => clampScore(x + off), lo: Math.min(...xs), hi: Math.max(...xs) };
+      continue;
+    }
+    if (!fit) { out[key] = { key, n: 0, deg: 'none', pairs: [], map: null }; continue; }
+    const lo = Math.min(...xs), hi = Math.max(...xs);
+    // inside the observed range use the polynomial; outside, extend linearly with the edge slope
+    const map = (x) => clampScore(x < lo ? fit.f(lo) + fit.df(lo) * (x - lo) : x > hi ? fit.f(hi) + fit.df(hi) * (x - hi) : fit.f(x));
+    const pred = xs.map(map), my = ys.reduce((a, b) => a + b, 0) / ys.length;
+    const ssr = ys.reduce((a, y, i) => a + (y - pred[i]) ** 2, 0), sst = ys.reduce((a, y) => a + (y - my) ** 2, 0);
+    let mono = true; for (let x = lo; x < hi; x += 0.5) if (map(x + 0.5) < map(x) - 0.05) mono = false;
+    out[key] = { key, n: P.length, deg, fit, pairs: P, map, lo, hi, r2: sst ? 1 - ssr / sst : null, rmse: Math.sqrt(ssr / P.length), monotonic: mono, note };
+  }
+  return out;
+}
+const clampScore = (v) => Math.max(80, Math.min(100, +v.toFixed(1)));
+function applyCalibration() {
+  for (const w of state.wines) {
+    for (const c of w.criticScores || []) {
+      const cal = state.calib[c.key];
+      c.ws = cal && cal.map ? cal.map(c.points) : null;   // WS-equivalent score (null = uncalibrated)
+    }
+    const sc = w.criticScores || [];
+    w.bestRaw = sc.length ? Math.max(...sc.map(c => c.points)) : null;
+    const cals = sc.map(c => (c.key === 'WS' ? c.points : c.ws != null ? c.ws : c.points)); // no calibration for a critic → use its raw score
+    w.bestCal = cals.length ? Math.max(...cals) : null;
+    w.best = state.mode === 'cal' ? (w.bestCal ?? null) : w.bestRaw;
+  }
+}
 
 /* ── loading ── */
 async function loadRuns() {
@@ -323,7 +435,12 @@ async function loadRun(runDate, summary) {
 }
 
 function setData(wines, summary) {
-  state.wines = wines.map(w => ({ ...w, criticRank: critRank(w) }));
+  // drop "Top 100"-style list mentions that older runs mistook for scores
+  const realScore = (c) => !/\btop\s*\d{1,3}\b/i.test(c.raw || '');
+  state.wines = wines.map(w => ({ ...w, criticScores: (w.criticScores || []).filter(realScore).map(c => ({ ...c })) }))
+    .map(w => ({ ...w, criticRank: critRank(w) }));
+  state.calib = fitCalibration(state.wines);
+  applyCalibration();
   state.summary = summary || {};
   state.thr = Number(summary?.scoreHighlight ?? 93);
   $('#thr').value = state.thr;
@@ -349,7 +466,7 @@ function filtered() {
   return state.wines.filter(w =>
     (!r || w.retailer === r) &&
     (!c || (w.criticScores || []).some(x => x.key === c)) &&
-    (!onlyS || w.criticScore != null) &&
+    (!onlyS || w.best != null) &&
     (!onlyH || isHi(w)) &&
     (w.price <= maxP) &&
     (!q || `${w.name} ${w.vintage} ${(w.tags || []).join(' ')} ${w.vendor || ''} ${w.criticSummary || ''} ${(w.criticScores || []).map(x => x.name).join(' ')}`.toLowerCase().includes(q)));
@@ -357,17 +474,17 @@ function filtered() {
 
 /* ── tiles ── */
 function renderTiles(list) {
-  const scored = list.filter(w => w.criticScore != null);
+  const scored = list.filter(w => w.best != null);
   const hi = list.filter(isHi);
-  const best = [...scored].sort((a, b) => b.criticScore - a.criticScore || a.price - b.price)[0];
+  const best = [...scored].sort((a, b) => b.best - a.best || a.price - b.price)[0];
   const value = [...hi].sort((a, b) => a.price - b.price)[0];
   const cust = list.filter(w => w.rating && (w.ratingCount || 0) >= 20).sort((a, b) => b.rating - a.rating || b.ratingCount - a.ratingCount)[0];
   const fails = (state.summary?.sources || []).filter(s => !s.ok).length;
   $('#tiles').innerHTML = `
     <div class="tile"><div class="k">Wines shown</div><div class="v">${list.length}</div><div class="d">${scored.length} with critic scores · ${list.filter(w => w.rating).length} with customer ratings</div></div>
     <div class="tile good"><div class="k">Scoring ${state.thr}+</div><div class="v">${hi.length}</div><div class="d">${hi.filter(w => TIER1.has(w.criticScores[0].key)).length} from Vinous / Advocate / Spectator / Robinson</div></div>
-    <div class="tile good"><div class="k">Top score</div><div class="v">${best ? best.criticScore : '—'}</div><div class="d" title="${esc(best?.name)}">${best ? `${esc(best.name)} · ${fmt$(best.price)}` : ''}</div></div>
-    <div class="tile good"><div class="k">Cheapest ${state.thr}+</div><div class="v">${value ? fmt$(value.price) : '—'}</div><div class="d" title="${esc(value?.name)}">${value ? `${esc(value.name)} · ${value.criticScore} pts` : ''}</div></div>
+    <div class="tile good"><div class="k">Top score</div><div class="v">${best ? best.best : '—'}</div><div class="d" title="${esc(best?.name)}">${best ? `${esc(best.name)} · ${fmt$(best.price)}` : ''}</div></div>
+    <div class="tile good"><div class="k">Cheapest ${state.thr}+</div><div class="v">${value ? fmt$(value.price) : '—'}</div><div class="d" title="${esc(value?.name)}">${value ? `${esc(value.name)} · ${value.best} pts` : ''}</div></div>
     <div class="tile ${fails ? 'bad' : ''}"><div class="k">Failed searches</div><div class="v">${fails}</div><div class="d">of ${(state.summary?.sources || []).length} sites${cust ? ` · top customer: ${cust.rating.toFixed(1)}★` : ''}</div></div>`;
 }
 
@@ -404,7 +521,7 @@ function renderChart(list) {
   $('#lgNote').textContent = critic ? 'Dashed line = highlight threshold · log price scale · scores within a point are spread slightly so they don’t overlap' : `Only wines with ${20}+ reviews · log price scale`;
   // small deterministic jitter so many wines at the same integer score stay visible
   const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((h % 100) / 100 - 0.5) * 0.5; };
-  const pts = (critic ? list.filter(w => w.criticScore != null).map(w => ({ x: w.price, y: w.criticScore + jit(w), w }))
+  const pts = (critic ? list.filter(w => w.best != null).map(w => ({ x: w.price, y: w.best + (state.mode === 'raw' ? jit(w) : 0), w }))
                       : list.filter(w => w.rating && (w.ratingCount || 0) >= 20).map(w => ({ x: w.price, y: w.rating, w })));
   const hiF = critic ? isHi : (w) => w.rating >= 4.5;
   const css = getComputedStyle(document.documentElement);
@@ -426,7 +543,7 @@ function renderChart(list) {
       x: { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log scale)' },
            ticks: { callback: (v) => [5,10,20,30,50,100,200,500,1000,2000].includes(v) ? '$' + v : '' }, grid: { color: '#f1eaec' } },
       y: critic
-        ? { title: { display: true, text: 'Best critic score (points)' }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } }
+        ? { title: { display: true, text: state.mode === 'cal' ? 'Best critic score, Wine Spectator-calibrated (points)' : 'Best critic score (points)' }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } }
         : { title: { display: true, text: 'Customer rating (stars)' }, suggestedMin: 3.5, max: 5, grid: { color: '#f1eaec' } }
     },
     plugins: {
@@ -436,7 +553,8 @@ function renderChart(list) {
         label: (i) => {
           const w = i.raw.w;
           return [`${w.retailer}: ${fmt$(w.price)}${w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}`,
-                  w.criticSummary ? `Critics: ${w.criticSummary}` : 'No critic scores',
+                  w.criticScores?.length ? `Critics: ${w.criticScores.map(c => `${c.key} ${c.points}${c.key !== 'WS' && c.ws != null ? ` (≈WS ${c.ws})` : ''}`).join(' · ')}` : 'No critic scores',
+                  w.bestRaw != null ? `Best raw ${w.bestRaw} · best WS-calibrated ${w.bestCal ?? '—'}` : '',
                   w.rating ? `Customers: ${w.rating.toFixed(1)}★ (${w.ratingCount || 0})` : ''].filter(Boolean);
         } } }
     },
@@ -453,7 +571,7 @@ function renderTable(list, scrollToHl) {
   const rows = [...list].sort((a, b) => {
     const va = a[k], vb = b[k];
     if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
-    return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * dir || (b.criticScore ?? 0) - (a.criticScore ?? 0) || a.price - b.price;
+    return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * dir || (b.best ?? 0) - (a.best ?? 0) || a.price - b.price;
   });
   document.querySelectorAll('#tbl th').forEach(th => {
     th.classList.toggle('sorted', th.dataset.k === k); th.classList.toggle('asc', th.dataset.k === k && state.sortAsc);
@@ -461,8 +579,14 @@ function renderTable(list, scrollToHl) {
   $('#countHint').textContent = `${rows.length} of ${state.wines.length}`;
   document.querySelector('#tbl tbody').innerHTML = rows.map((w, i) => {
     const h = isHi(w);
-    const cls = [h ? 'top' : '', h && w.criticScore >= state.thr + 3 ? 'great' : '', w === state.highlight ? 'hl' : ''].join(' ');
-    const crit = (w.criticScores || []).map(c => `<span class="crit ${TIER1.has(c.key) ? 'tier1' : ''}" title="${esc(c.name)}: ${esc(c.raw || '')}">${esc(c.key)} ${c.key === 'JR' ? esc(((c.raw || '').match(/\b1\d(?:\.5)?\b/) || [c.points])[0]) + '/20' : c.points}</span>`).join('');
+    const cls = [h ? 'top' : '', h && w.best >= state.thr + 3 ? 'great' : '', w === state.highlight ? 'hl' : ''].join(' ');
+    const crit = (w.criticScores || []).map(c => {
+      const raw = c.key === 'JR' ? esc(((c.raw || '').match(/\b1\d(?:\.5)?\b/) || [c.points])[0]) + '/20' : c.points;
+      const cal = c.key === 'WS' ? '' : c.ws != null
+        ? `<span class="cal" title="Wine Spectator-calibrated (${esc(String(state.calib[c.key]?.deg))} fit, ${state.calib[c.key]?.n} pairs)">→ <b>${c.ws}</b></span>`
+        : `<span class="cal" title="No wines in this run were scored by both ${esc(c.name)} and Wine Spectator, so this score can't be calibrated">uncal.</span>`;
+      return `<span class="crit ${TIER1.has(c.key) ? 'tier1' : ''}" title="${esc(c.name)}: ${esc(c.raw || '')}">${esc(c.key)} ${raw}${cal}</span>`;
+    }).join('');
     return `<tr class="${cls}" ${w === state.highlight ? 'id="hlrow"' : ''}>
       <td><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
         ${w.sizeMl && w.sizeMl !== 750 ? `<span class="muted small">(${w.sizeMl}ml)</span>` : ''}
@@ -470,7 +594,7 @@ function renderTable(list, scrollToHl) {
       <td>${esc(w.vintage || '')}</td>
       <td>${esc(w.retailer)}</td>
       <td class="num">${fmt$(w.price)}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
-      <td class="num">${w.criticScore != null ? `<span class="score ${h ? 'hi' : ''}">${w.criticScore}</span>` : '<span class="muted">—</span>'}</td>
+      <td class="num">${w.best != null ? `<span class="score ${h ? 'hi' : ''}">${w.best}</span><span class="alt">${state.mode === 'cal' ? `raw ${w.bestRaw}` : `WS-cal ${w.bestCal ?? '—'}`}</span>` : '<span class="muted">—</span>'}</td>
       <td>${crit || '<span class="muted small">none published</span>'}</td>
       <td class="num">${w.rating ? `${w.rating.toFixed(1)}★<span class="muted small"> (${w.ratingCount || 0})</span>` : '—'}</td>
     </tr>`;
@@ -491,7 +615,55 @@ function renderFails() {
     ${other.length ? `<ul class="fails small">${other.map(f => `<li class="src">[${esc(f.stage)}] ${esc(f.name)} — ${esc(f.error)}</li>`).join('')}</ul>` : ''}`;
 }
 
-function renderAll() { const l = filtered(); renderTiles(l); renderChart(l); renderTable(l); renderFails(); renderSites(); }
+/* ── calibration panel ── */
+let calChart;
+function renderCalibration() {
+  const C = state.calib || {};
+  const keys = Object.keys(C).filter(k => k !== 'WS').sort((a, b) => CRITIC_ORDER.indexOf(a) - CRITIC_ORDER.indexOf(b));
+  const fmt = (v) => (v == null ? '—' : v.toFixed(1));
+  $('#calTbl tbody').innerHTML = keys.map(k => {
+    const c = C[k];
+    const fitTxt = c.deg === 'none' ? '<span class="muted">no pairs</span>' : c.deg === 'offset' ? 'offset' : ['', 'linear', 'quadratic', 'cubic'][c.deg];
+    return `<tr><td><b>${esc(k)}</b> <span class="muted small">${esc(CRITIC_NAMES[k] || '')}</span></td><td class="num">${c.n}</td>
+      <td>${fitTxt}${c.note ? ` <span class="muted small" title="The cubic is used only when it rises across the scores seen; otherwise the highest order that does">(${esc(c.note)})</span>` : ''}</td>
+      <td class="num">${c.r2 == null ? '—' : c.r2.toFixed(2)}</td><td class="num">${c.rmse == null ? '—' : c.rmse.toFixed(2)}</td>
+      ${[88, 90, 92, 94, 96].map(x => `<td class="num">${c.map ? fmt(c.map(x)) : '—'}</td>`).join('')}</tr>`;
+  }).join('') || '<tr><td colspan="10" class="muted">No critics besides Wine Spectator in this run.</td></tr>';
+  const sel = $('#calSel'), prev = sel.value;
+  sel.innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(CRITIC_NAMES[k] || k)} (${C[k].n} pairs)</option>`).join('');
+  sel.value = keys.includes(prev) ? prev : (keys.find(k => C[k].n >= 4) || keys[0] || '');
+  drawCalChart();
+}
+function drawCalChart() {
+  const c = state.calib[$('#calSel').value];
+  const css = getComputedStyle(document.documentElement), wine = css.getPropertyValue('--wine').trim();
+  if (!c || !c.pairs || !c.pairs.length) {
+    $('#calInfo').textContent = c ? 'No wines scored by both this critic and Wine Spectator.' : '';
+    if (calChart) { calChart.data.datasets = []; calChart.update(); }
+    return;
+  }
+  const xs = c.pairs.map(p => p.x), ys = c.pairs.map(p => p.y);
+  const lo = Math.min(85, ...xs, ...ys) - 1, hi = Math.min(100, Math.max(...xs, ...ys) + 1);
+  const curve = []; for (let x = lo; x <= hi + 1e-9; x += 0.25) curve.push({ x, y: c.map(x) });
+  // jitter identical integer pairs a little so stacked points are visible
+  const seen = {}; const pts = c.pairs.map(p => { const k = p.x + ',' + p.y; const i = (seen[k] = (seen[k] || 0) + 1) - 1; return { x: p.x + (i % 5 - 2) * 0.08, y: p.y + (Math.floor(i / 5) % 3 - 1) * 0.08, w: p.w }; });
+  $('#calInfo').textContent = `${c.n} pairs${c.note ? ` · ${c.note}` : ''} · ${c.deg === 'offset' ? `offset ${c.off >= 0 ? '+' : ''}${c.off.toFixed(2)}` : ['', 'linear', 'quadratic', 'cubic'][c.deg] + ' fit'}${c.r2 != null ? ` · R² ${c.r2.toFixed(2)} · RMSE ${c.rmse.toFixed(2)} pts` : ''}`;
+  const data = { datasets: [
+    { type: 'scatter', label: 'wines', data: pts, backgroundColor: wine + 'aa', borderColor: wine, pointRadius: 4 },
+    { type: 'line', label: 'fit', data: curve, borderColor: '#1f7a4d', borderWidth: 2, pointRadius: 0, tension: 0 },
+    { type: 'line', label: 'y = x', data: [{ x: lo, y: lo }, { x: hi, y: hi }], borderColor: '#a99ca0', borderDash: [5, 4], borderWidth: 1, pointRadius: 0 },
+  ] };
+  const opts = { responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+    scales: { x: { type: 'linear', min: lo, max: hi, title: { display: true, text: `${CRITIC_NAMES[c.key] || c.key} score` } },
+              y: { min: lo, max: hi, title: { display: true, text: 'Wine Spectator score' } } },
+    plugins: { legend: { display: false }, tooltip: { callbacks: {
+      title: (items) => items.map(i => i.raw.w ? `${i.raw.w.name} ${i.raw.w.vintage || ''}` : (i.dataset.label === 'fit' ? `${c.key} ${i.raw.x.toFixed(1)} → WS ${i.raw.y.toFixed(1)}` : '')),
+      label: (i) => i.raw.w ? `${c.key} ${Math.round(i.raw.x)} · WS ${Math.round(i.raw.y)}` : '' } } } };
+  if (calChart) { calChart.data = data; calChart.options = opts; calChart.update(); }
+  else calChart = new Chart($('#calChart'), { data, options: opts });
+}
+
+function renderAll() { const l = filtered(); renderTiles(l); renderChart(l); renderTable(l); renderCalibration(); renderFails(); renderSites(); }
 
 /* ── search sites editor ── */
 const DEFAULT_SOURCES = [
@@ -842,6 +1014,8 @@ $('#dbgFile').addEventListener('change', async (e) => {
 /* ── events ── */
 ['#q', '#retailer', '#criticSel', '#onlyScored', '#onlyHi', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
 $('#yAxis').addEventListener('change', (e) => { state.y = e.target.value; renderChart(filtered()); });
+$('#scoreMode').addEventListener('change', (e) => { state.mode = e.target.value; applyCalibration(); renderAll(); });
+$('#calSel').addEventListener('change', drawCalChart);
 $('#thr').addEventListener('input', () => { state.thr = Number($('#thr').value) || 0; renderAll(); });
 $('#runSel').addEventListener('change', (e) => loadRun(e.target.value).catch(err => status(err.message)));
 document.querySelectorAll('#tbl th').forEach(th => th.addEventListener('click', () => {
