@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wine Bargains</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root {
+    --bg: #faf7f5; --panel: #ffffff; --ink: #231a1d; --muted: #75686c; --line: #ece4e6;
+    --wine: #7a1f3d; --wine-soft: #f5e8ed; --good: #1f7a4d; --good-soft: #e3f3ea; --great: #0d5c36;
+    --other: #a99ca0; --bad: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 18px 28px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  h1 { margin: 0; font-size: 22px; color: var(--wine); letter-spacing: -.01em; }
+  header .sub { color: var(--muted); }
+  header .spacer { flex: 1; }
+  select, input[type=search], input[type=number], button, label.btn {
+    font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+  }
+  button, label.btn { cursor: pointer; } button:hover, label.btn:hover { border-color: var(--wine); }
+  main { padding: 0 28px 40px; display: grid; gap: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .tile .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .v { font-size: 26px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .d { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile.good .v { color: var(--good); } .tile.bad .v { color: var(--bad); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
+  .panel h2 .hint { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .chartwrap { position: relative; height: 440px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .controls label { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 7px 8px; border-bottom: 2px solid var(--line); cursor: pointer; user-select: none; white-space: nowrap; position: sticky; top: 0; background: #fff; }
+  th.num, td.num { text-align: right; }
+  th.sorted::after { content: " ▾"; } th.sorted.asc::after { content: " ▴"; }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.bargain td { background: var(--good-soft); }
+  tr.bargain.great td { background: #cfeedd; }
+  tr.bargain td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+  tr.hl td { outline: 2px solid var(--wine); outline-offset: -2px; }
+  td a { color: var(--wine); text-decoration: none; } td a:hover { text-decoration: underline; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; background: var(--wine-soft); color: var(--wine); white-space: nowrap; }
+  .pill.low { background: #f1eeee; color: var(--muted); }
+  .pct { font-weight: 650; } .pct.pos { color: var(--good); } .pct.neg { color: var(--bad); }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .tablewrap { max-height: 640px; overflow: auto; }
+  .fails li { margin: 3px 0; } .fails .src { color: var(--bad); font-weight: 600; }
+  #status { color: var(--muted); font-size: 12px; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  #sites td { padding: 4px 4px; vertical-align: middle; }
+  #sites input[type=text], #sites input[type=url], #sites select, #sites input[type=number] { width: 100%; padding: 5px 7px; font-size: 13px; }
+  #sites tr.off td { opacity: .5; }
+  #sites tr.invalid input[type=url] { border-color: var(--bad); background: #fff4f3; }
+  #sites .iconbtn { padding: 3px 8px; font-size: 13px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  button.primary { background: var(--wine); color: #fff; border-color: var(--wine); }
+  button.primary:disabled { background: #c9b3ba; border-color: #c9b3ba; cursor: not-allowed; }
+  .dirty { color: #a15c00; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🍷 Wine Bargains</h1>
+  <span class="sub" id="subtitle">—</span>
+  <span class="spacer"></span>
+  <label class="muted small">Run <select id="runSel"></select></label>
+  <label class="muted small">Bargain ≥ <input id="thr" type="number" min="0" max="80" step="1" style="width:64px"> %</label>
+  <label class="btn small">Load JSON…<input id="file" type="file" accept=".json" hidden></label>
+  <span id="status"></span>
+</header>
+
+<main>
+  <section class="tiles" id="tiles"></section>
+
+  <section class="panel">
+    <h2>Price per bottle vs. % below national average <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
+    <div class="chartwrap"><canvas id="chart"></canvas></div>
+    <div class="legend">
+      <span><i style="background:var(--good)"></i>Bargain</span>
+      <span><i style="background:var(--other)"></i>Not a bargain</span>
+      <span><i style="background:#fff;border:2px solid var(--other)"></i>Low-confidence reference (retailer's own regular price)</span>
+      <span id="shapeLegend"></span>
+      <span>Dashed line = bargain threshold · log price scale</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Wines <span class="hint" id="countHint"></span></h2>
+    <div class="controls">
+      <input type="search" id="q" placeholder="Search wine, region, grape…" style="min-width:240px">
+      <select id="retailer"><option value="">All retailers</option></select>
+      <label><input type="checkbox" id="onlyBargains"> Bargains only</label>
+      <label><input type="checkbox" id="hideNoRef"> Hide wines with no reference</label>
+      <label>Max $/btl <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
+    </div>
+    <div class="tablewrap">
+      <table id="tbl">
+        <thead><tr>
+          <th data-k="name">Wine</th>
+          <th data-k="vintage">Vintage</th>
+          <th data-k="retailer">Retailer</th>
+          <th data-k="price" class="num">Price/btl</th>
+          <th data-k="refPrice" class="num">Nat'l avg (750ml)</th>
+          <th data-k="bargainPct" class="num sorted">% below</th>
+          <th data-k="savings" class="num">Save/btl</th>
+          <th data-k="rating" class="num">Rating</th>
+          <th data-k="refSource">Reference</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="sitesPanel">
+    <h2>Search sites <span class="hint">wine.js reads this list from Firebase on its next run · "auto" detects Total Wine / Shopify (e.g. Bin Ends) / other shops</span></h2>
+    <div class="tablewrap" style="max-height:none">
+      <table id="sites">
+        <thead><tr>
+          <th style="width:46px">On</th>
+          <th style="width:130px">Retailer</th>
+          <th style="width:210px">Label</th>
+          <th>URL</th>
+          <th style="width:160px">Type</th>
+          <th style="width:70px" title="Minimum bottles per order (informational)">Min qty</th>
+          <th style="width:110px">Last run</th>
+          <th style="width:96px"></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="bar">
+      <button id="addSite">+ Add site</button>
+      <button id="resetSites">Reset to defaults</button>
+      <label class="btn">Import JSON…<input id="importSites" type="file" accept=".json" hidden></label>
+      <button id="exportSites">Export wine-sources.json</button>
+      <span class="spacer" style="flex:1"></span>
+      <span id="sitesMsg" class="small muted"></span>
+      <button id="saveSites" class="primary">Save to Firebase</button>
+    </div>
+  </section>
+
+  <section class="panel" id="failPanel">
+    <h2>Failed searches</h2>
+    <div id="fails"></div>
+  </section>
+</main>
+
+<script>
+/* ── Firebase: paste the same web config you use in zillow.html ── */
+const firebaseConfig = {
+  apiKey: "PASTE_FROM_zillow.html",
+  authDomain: "kids-15b5a.firebaseapp.com",
+  projectId: "kids-15b5a",
+  storageBucket: "kids-15b5a.appspot.com",
+  messagingSenderId: "PASTE",
+  appId: "PASTE"
+};
+const COL_DEALS = 'wine_deals', COL_RUNS = 'wine_runs';
+
+let db = null;
+try {
+  if (!firebaseConfig.apiKey.startsWith('PASTE')) { firebase.initializeApp(firebaseConfig); db = firebase.firestore(); }
+} catch (e) { console.warn(e); }
+
+const $ = (s) => document.querySelector(s);
+const fmt$ = (n) => n == null ? '—' : '$' + Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const status = (t) => $('#status').textContent = t;
+
+const state = { wines: [], summary: null, sortK: 'bargainPct', sortAsc: false, thr: 20, highlight: null };
+let chart;
+
+function isBargain(w) { return w.bargainPct != null && w.bargainPct >= state.thr && w.refConfidence !== 'low'; }
+
+/* ── loading ── */
+async function loadRuns() {
+  if (!db) { status('Firebase not configured — use "Load JSON…" with wine-results.json'); showEmpty(); return; }
+  status('Loading runs…');
+  const snap = await db.collection(COL_RUNS).orderBy('runDate', 'desc').limit(60).get();
+  const runs = snap.docs.map(d => d.data());
+  $('#runSel').innerHTML = runs.map(r => `<option value="${r.runDate}">${r.runDate} · ${r.bargains ?? '?'} bargains</option>`).join('');
+  if (!runs.length) { status('No runs in Firebase yet'); showEmpty(); return; }
+  await loadRun(runs[0].runDate, runs[0]);
+}
+
+async function loadRun(runDate, summary) {
+  status(`Loading ${runDate}…`);
+  if (!summary) summary = (await db.collection(COL_RUNS).doc(runDate).get()).data();
+  const snap = await db.collection(COL_DEALS).where('runDate', '==', runDate).get();
+  setData(snap.docs.map(d => d.data()), summary);
+  status(`Loaded ${snap.size} wines from Firebase`);
+}
+
+function setData(wines, summary) {
+  state.wines = wines;
+  state.summary = summary || {};
+  state.thr = Number(summary?.bargainThresholdPct ?? 20);
+  $('#thr').value = state.thr;
+  const rets = [...new Set(wines.map(w => w.retailer))].sort();
+  $('#retailer').innerHTML = '<option value="">All retailers</option>' + rets.map(r => `<option>${esc(r)}</option>`).join('');
+  $('#subtitle').textContent = summary?.runDate ? `run of ${summary.runDate}` : '';
+  renderAll();
+}
+
+function showEmpty() {
+  $('#tiles').innerHTML = '';
+  document.querySelector('#tbl tbody').innerHTML = `<tr><td colspan="9" class="empty">No data loaded yet.</td></tr>`;
+}
+
+/* ── filtering ── */
+function filtered() {
+  const q = $('#q').value.trim().toLowerCase();
+  const r = $('#retailer').value;
+  const onlyB = $('#onlyBargains').checked, hideNo = $('#hideNoRef').checked;
+  const maxP = Number($('#maxPrice').value) || Infinity;
+  return state.wines.filter(w =>
+    (!r || w.retailer === r) &&
+    (!onlyB || isBargain(w)) &&
+    (!hideNo || w.refPrice != null) &&
+    (w.price <= maxP) &&
+    (!q || `${w.name} ${w.vintage} ${(w.tags || []).join(' ')} ${w.vendor || ''}`.toLowerCase().includes(q)));
+}
+
+/* ── tiles ── */
+function renderTiles(list) {
+  const bargains = list.filter(isBargain);
+  const best = [...bargains].sort((a, b) => b.bargainPct - a.bargainPct)[0];
+  const bestSave = [...bargains].sort((a, b) => (b.savings || 0) - (a.savings || 0))[0];
+  const fails = state.summary?.failures || [];
+  const srcFails = (state.summary?.sources || []).filter(s => !s.ok).length;
+  const medPct = (() => { const v = list.map(w => w.bargainPct).filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; })();
+  $('#tiles').innerHTML = `
+    <div class="tile"><div class="k">Wines shown</div><div class="v">${list.length}</div><div class="d">${list.filter(w => w.refPrice != null).length} with a reference price</div></div>
+    <div class="tile good"><div class="k">Bargains ≥ ${state.thr}%</div><div class="v">${bargains.length}</div><div class="d">median discount ${medPct == null ? '—' : medPct + '%'}</div></div>
+    <div class="tile good"><div class="k">Deepest discount</div><div class="v">${best ? best.bargainPct + '%' : '—'}</div><div class="d" title="${esc(best?.name)}">${best ? esc(best.name) + ' ' + esc(best.vintage || '') : ''}</div></div>
+    <div class="tile good"><div class="k">Biggest $ saving/btl</div><div class="v">${bestSave ? fmt$(bestSave.savings) : '—'}</div><div class="d" title="${esc(bestSave?.name)}">${bestSave ? esc(bestSave.name) : ''}</div></div>
+    <div class="tile ${fails.length ? 'bad' : ''}"><div class="k">Failed searches</div><div class="v">${fails.length}</div><div class="d">${srcFails} of ${(state.summary?.sources || []).length} sources failed</div></div>`;
+}
+
+/* ── chart ── */
+const thresholdLine = {
+  id: 'thresholdLine',
+  afterDatasetsDraw(c) {
+    const y = c.scales.y, x = c.scales.x, ctx = c.ctx;
+    const yy = y.getPixelForValue(state.thr);
+    ctx.save();
+    ctx.strokeStyle = '#1f7a4d'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x.left, yy); ctx.lineTo(x.right, yy); ctx.stroke();
+    ctx.setLineDash([]); ctx.strokeStyle = '#c9bcc0';
+    const y0 = y.getPixelForValue(0); ctx.beginPath(); ctx.moveTo(x.left, y0); ctx.lineTo(x.right, y0); ctx.stroke();
+    ctx.fillStyle = '#1f7a4d'; ctx.font = '11px system-ui'; ctx.fillText(`bargain ≥ ${state.thr}%`, x.left + 6, yy - 5);
+    ctx.restore();
+  }
+};
+
+const SHAPES = [['circle', '●'], ['triangle', '▲'], ['rect', '■'], ['rectRot', '◆'], ['star', '✱'], ['crossRot', '✕']];
+function retailerStyle(r) {
+  const rets = [...new Set(state.wines.map(w => w.retailer))].sort();
+  return SHAPES[Math.max(0, rets.indexOf(r)) % SHAPES.length][0];
+}
+function renderShapeLegend() {
+  const rets = [...new Set(state.wines.map(w => w.retailer))].sort();
+  $('#shapeLegend').textContent = rets.map((r, i) => `${SHAPES[i % SHAPES.length][1]} ${r}`).join('   ');
+}
+
+function renderChart(list) {
+  renderShapeLegend();
+  const pts = list.filter(w => w.bargainPct != null).map(w => ({
+    x: w.price, y: w.bargainPct, w,
+  }));
+  const css = getComputedStyle(document.documentElement);
+  const good = css.getPropertyValue('--good').trim(), other = css.getPropertyValue('--other').trim(), wine = css.getPropertyValue('--wine').trim();
+  const data = {
+    datasets: [{
+      data: pts,
+      pointStyle: pts.map(p => retailerStyle(p.w.retailer)),
+      pointRadius: pts.map(p => p.w === state.highlight ? 9 : isBargain(p.w) ? 6 : 4),
+      pointHoverRadius: 9,
+      backgroundColor: pts.map(p => p.w.refConfidence === 'low' ? '#ffffff' : isBargain(p.w) ? good + 'cc' : other + '99'),
+      borderColor: pts.map(p => p.w === state.highlight ? wine : isBargain(p.w) ? good : other),
+      borderWidth: pts.map(p => p.w === state.highlight ? 3 : p.w.refConfidence === 'low' ? 1.5 : 1),
+    }]
+  };
+  const opts = {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    scales: {
+      x: { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log scale)' },
+           ticks: { callback: (v) => [5,10,20,30,50,100,200,500,1000,2000].includes(v) ? '$' + v : '' }, grid: { color: '#f1eaec' } },
+      y: { title: { display: true, text: '% below national average (bargain %)' }, ticks: { callback: v => v + '%' }, grid: { color: '#f1eaec' } }
+    },
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: {
+        title: (items) => items.map(i => `${i.raw.w.name} ${i.raw.w.vintage || ''}`),
+        label: (i) => {
+          const w = i.raw.w;
+          return [`${w.retailer}: ${fmt$(w.price)}${w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}`,
+                  `National avg: ${fmt$(w.refPrice)} /750ml`,
+                  `${w.bargainPct}% below · save ${fmt$(w.savings)}`,
+                  `Ref: ${w.refSource || '—'} (${w.refConfidence || '—'})`];
+        } } }
+    },
+    onClick: (e, els) => { if (els.length) { state.highlight = pts[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
+  };
+  if (chart) { chart.data = data; chart.options = opts; chart.update(); }
+  else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts, plugins: [thresholdLine] });
+  $('#chart').ondblclick = () => { if (state.highlight?.url) window.open(state.highlight.url, '_blank'); };
+}
+
+/* ── table ── */
+function renderTable(list, scrollToHl) {
+  const k = state.sortK, dir = state.sortAsc ? 1 : -1;
+  const rows = [...list].sort((a, b) => {
+    const va = a[k], vb = b[k];
+    if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
+    return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * dir;
+  });
+  document.querySelectorAll('#tbl th').forEach(th => {
+    th.classList.toggle('sorted', th.dataset.k === k); th.classList.toggle('asc', th.dataset.k === k && state.sortAsc);
+  });
+  $('#countHint').textContent = `${rows.length} of ${state.wines.length}`;
+  document.querySelector('#tbl tbody').innerHTML = rows.map((w, i) => {
+    const b = isBargain(w);
+    const cls = [b ? 'bargain' : '', b && w.bargainPct >= state.thr + 15 ? 'great' : '', w === state.highlight ? 'hl' : ''].join(' ');
+    const pctCls = w.bargainPct == null ? '' : w.bargainPct > 0 ? 'pos' : 'neg';
+    return `<tr class="${cls}" data-i="${i}" ${w === state.highlight ? 'id="hlrow"' : ''}>
+      <td><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
+        ${w.sizeMl && w.sizeMl !== 750 ? `<span class="muted small">(${w.sizeMl}ml)</span>` : ''}
+        ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}
+        ${b ? '<span class="pill" style="background:#1f7a4d;color:#fff">bargain</span>' : ''}</td>
+      <td>${esc(w.vintage || '')}</td>
+      <td>${esc(w.retailer)}</td>
+      <td class="num">${fmt$(w.price)}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
+      <td class="num">${fmt$(w.refPrice)}${w.refLow && w.refHigh ? `<div class="muted small">${fmt$(w.refLow)}–${fmt$(w.refHigh)}</div>` : ''}</td>
+      <td class="num"><span class="pct ${pctCls}">${w.bargainPct == null ? '—' : w.bargainPct + '%'}</span></td>
+      <td class="num">${w.savings == null ? '—' : fmt$(w.savings)}</td>
+      <td class="num">${w.rating ? w.rating.toFixed(1) + (w.ratingCount ? `<span class="muted small"> (${w.ratingCount})</span>` : '') : '—'}</td>
+      <td class="small">${w.refSource ? `<span class="pill ${w.refConfidence === 'low' ? 'low' : ''}">${esc(w.refConfidence)}</span> ${esc(w.refSource)}` : '<span class="muted">no reference</span>'}
+        ${w.refNote ? `<div class="muted small">${esc(w.refNote)}</div>` : ''}</td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="9" class="empty">No wines match these filters.</td></tr>`;
+  if (scrollToHl) document.getElementById('hlrow')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+/* ── failures ── */
+function renderFails() {
+  const s = state.summary || {};
+  const srcs = s.sources || [], fails = s.failures || [];
+  const ref = fails.filter(f => f.stage === 'reference'), other = fails.filter(f => !['reference', 'source'].includes(f.stage));
+  $('#fails').innerHTML = `
+    <table style="margin-bottom:10px"><thead><tr><th>Search</th><th class="num">Wines</th><th>Status</th></tr></thead><tbody>
+    ${srcs.map(x => `<tr><td><a href="${esc(x.url)}" target="_blank">${esc(x.label)}</a></td><td class="num">${x.count}</td>
+      <td class="small">${x.ok ? '✅ ok' : `<span class="src">❌ failed</span> <span class="muted">${esc(x.error)}</span>`}</td></tr>`).join('')}
+    </tbody></table>
+    ${ref.length ? `<details><summary><b>${ref.length}</b> national-average price lookups failed</summary><ul class="fails small">${ref.map(f => `<li>${esc(f.name)} — <span class="muted">${esc(f.error)}</span></li>`).join('')}</ul></details>` : '<div class="muted small">All price lookups succeeded.</div>'}
+    ${other.length ? `<ul class="fails small">${other.map(f => `<li class="src">[${esc(f.stage)}] ${esc(f.name)} — ${esc(f.error)}</li>`).join('')}</ul>` : ''}`;
+}
+
+function renderAll() { const l = filtered(); renderTiles(l); renderChart(l); renderTable(l); renderFails(); renderSites(); }
+
+/* ── search sites editor ── */
+const DEFAULT_SOURCES = [
+  { retailer: 'Total Wine', label: 'Total Wine — Premium Selection / Winery Direct, 96-100', type: 'auto', pack: 1, enabled: true,
+    url: 'https://www.totalwine.com/wine/c/c0020?&sales=Premium%20Selection|Winery%20Direct&userRating=96-100' },
+  { retailer: 'Bin Ends', label: 'Bin Ends — Buy the Case', type: 'auto', pack: 12, enabled: true, url: 'https://binendswine.com/collections/buy-the-case' },
+  { retailer: 'Bin Ends', label: 'Bin Ends — Six-Pack Special', type: 'auto', pack: 6, enabled: true, url: 'https://binendswine.com/collections/six-pack-special-feature' },
+  { retailer: 'Bin Ends', label: 'Bin Ends — Three-Pack Feature', type: 'auto', pack: 3, enabled: true, url: 'https://binendswine.com/collections/three-pack-feature' },
+  { retailer: 'Bin Ends', label: 'Bin Ends — Two-Pack Feature', type: 'auto', pack: 2, enabled: true, url: 'https://binendswine.com/collections/two-pack-feature' },
+];
+const KNOWN_RETAILERS = { 'totalwine.com': 'Total Wine', 'binendswine.com': 'Bin Ends', 'wine.com': 'Wine.com', 'klwines.com': 'K&L Wines', 'astorwines.com': 'Astor Wines' };
+const sites = { list: [], saved: '[]' };
+
+function detectType(url) {
+  try {
+    const u = new URL(url);
+    if (/(^|\.)totalwine\.com$/i.test(u.hostname)) return 'totalwine';
+    if (/\/collections\/[^/]+/i.test(u.pathname)) return 'shopify';
+    return 'generic';
+  } catch { return null; }
+}
+function validUrl(u) { try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; } }
+const clean = (s) => ({ retailer: s.retailer || '', label: s.label || '', url: (s.url || '').trim(), type: s.type || 'auto', pack: Number(s.pack) || 1, enabled: s.enabled !== false });
+const isDirty = () => JSON.stringify(sites.list.map(clean)) !== sites.saved;
+
+async function loadSites() {
+  let list = null;
+  if (db) {
+    try { const d = await db.collection('wine_config').doc('sources').get(); if (d.exists) list = d.data().sources; }
+    catch (e) { setSitesMsg('Could not load sites: ' + e.message); }
+  }
+  sites.list = (list && list.length ? list : DEFAULT_SOURCES).map(clean);
+  sites.saved = JSON.stringify(sites.list);
+  renderSites();
+}
+
+function lastRunFor(url) {
+  return (state.summary?.sources || []).find(s => s.url === url);
+}
+
+function renderSites() {
+  const tb = document.querySelector('#sites tbody');
+  if (!tb) return;
+  // keep focus while typing: only rebuild rows when count changes or on explicit calls
+  tb.innerHTML = sites.list.map((s, i) => {
+    const ok = validUrl(s.url);
+    const dup = ok && sites.list.findIndex(x => x.url.trim() === s.url.trim()) !== i;
+    const det = detectType(s.url);
+    const lr = lastRunFor(s.url);
+    return `<tr data-i="${i}" class="${s.enabled ? '' : 'off'} ${ok && !dup ? '' : 'invalid'}">
+      <td style="text-align:center"><input type="checkbox" data-f="enabled" ${s.enabled ? 'checked' : ''}></td>
+      <td><input type="text" data-f="retailer" value="${esc(s.retailer)}" placeholder="auto"></td>
+      <td><input type="text" data-f="label" value="${esc(s.label)}" placeholder="auto"></td>
+      <td><input type="url" data-f="url" value="${esc(s.url)}" placeholder="https://…">
+        ${!s.url ? '' : !ok ? '<div class="small" style="color:var(--bad)">Not a valid http(s) URL</div>' : dup ? '<div class="small" style="color:var(--bad)">Duplicate of another row</div>' : ''}</td>
+      <td><select data-f="type">
+        ${['auto', 'shopify', 'totalwine', 'generic'].map(t => `<option value="${t}" ${s.type === t ? 'selected' : ''}>${t === 'auto' && det ? `auto (${det})` : t}</option>`).join('')}
+      </select></td>
+      <td><input type="number" data-f="pack" min="1" step="1" value="${s.pack}"></td>
+      <td class="small">${lr ? (lr.ok ? `✅ ${lr.count} wines` : `<span style="color:var(--bad)" title="${esc(lr.error)}">❌ failed</span>`) : '<span class="muted">—</span>'}</td>
+      <td style="white-space:nowrap">
+        <button class="iconbtn" data-act="up" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <a class="iconbtn btn" href="${ok ? esc(s.url) : '#'}" target="_blank" rel="noopener" title="Open site" style="padding:3px 6px;border:1px solid var(--line);border-radius:8px;text-decoration:none">↗</a>
+        <button class="iconbtn" data-act="del" title="Remove">✕</button>
+      </td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="8" class="empty">No sites. Click “+ Add site”.</td></tr>`;
+  updateSitesBar();
+}
+
+function setSitesMsg(t, cls = '') { const m = $('#sitesMsg'); m.textContent = t; m.className = 'small ' + (cls || 'muted'); }
+function updateSitesBar() {
+  const bad = sites.list.some((s, i) => !validUrl(s.url) || sites.list.findIndex(x => x.url.trim() === s.url.trim()) !== i);
+  const dirty = isDirty();
+  $('#saveSites').disabled = !db || !dirty || bad;
+  $('#saveSites').title = !db ? 'Firebase not configured — use Export and put wine-sources.json next to wine.js' : bad ? 'Fix invalid or duplicate URLs first' : '';
+  if (bad) setSitesMsg('Fix the highlighted URL(s) before saving', 'dirty');
+  else if (dirty) setSitesMsg(db ? 'Unsaved changes' : 'Unsaved changes — Firebase not configured, use Export', 'dirty');
+  else setSitesMsg(`${sites.list.filter(s => s.enabled).length} of ${sites.list.length} sites enabled`);
+}
+
+document.querySelector('#sites tbody').addEventListener('input', (e) => {
+  const tr = e.target.closest('tr[data-i]'); if (!tr) return;
+  const s = sites.list[+tr.dataset.i], f = e.target.dataset.f; if (!f) return;
+  s[f] = e.target.type === 'checkbox' ? e.target.checked : f === 'pack' ? Number(e.target.value) || 1 : e.target.value;
+  if (f === 'url') {
+    // autofill retailer for known shops if blank
+    try { const h = new URL(s.url).hostname.replace(/^www\./, ''); if (!s.retailer && KNOWN_RETAILERS[h]) { s.retailer = KNOWN_RETAILERS[h]; tr.querySelector('[data-f=retailer]').value = s.retailer; } } catch {}
+  }
+  // re-render on blur-type changes only, so typing keeps focus
+  if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') renderSites(); else updateSitesBar();
+});
+document.querySelector('#sites tbody').addEventListener('change', (e) => { if (e.target.dataset.f === 'url') renderSites(); });
+document.querySelector('#sites tbody').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-act]'); if (!btn) return;
+  const i = +btn.closest('tr').dataset.i;
+  if (btn.dataset.act === 'del') {
+    if (!confirmRemove(sites.list[i])) return;
+    sites.list.splice(i, 1);
+  } else if (btn.dataset.act === 'up' && i > 0) {
+    [sites.list[i - 1], sites.list[i]] = [sites.list[i], sites.list[i - 1]];
+  }
+  renderSites();
+});
+function confirmRemove(s) { return !s.url || window.confirm(`Remove "${s.label || s.url}"?`); }
+
+$('#addSite').addEventListener('click', () => {
+  sites.list.push(clean({ url: '', type: 'auto', pack: 1, enabled: true }));
+  renderSites();
+  document.querySelector(`#sites tr[data-i="${sites.list.length - 1}"] input[data-f=url]`)?.focus();
+});
+$('#resetSites').addEventListener('click', () => {
+  if (!window.confirm('Replace the list with the 5 default sites? (Not saved until you click Save.)')) return;
+  sites.list = DEFAULT_SOURCES.map(clean); renderSites();
+});
+$('#saveSites').addEventListener('click', async () => {
+  const list = sites.list.map(clean).filter(s => s.url);
+  try {
+    $('#saveSites').disabled = true; setSitesMsg('Saving…');
+    await db.collection('wine_config').doc('sources').set({ sources: list, updatedAt: new Date().toISOString() });
+    sites.list = list; sites.saved = JSON.stringify(list);
+    renderSites(); setSitesMsg(`Saved ${list.length} sites — used on the next wine.js run`);
+  } catch (e) { setSitesMsg('Save failed: ' + e.message, 'dirty'); updateSitesBar(); }
+});
+$('#exportSites').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ sources: sites.list.map(clean).filter(s => s.url) }, null, 2)], { type: 'application/json' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'wine-sources.json' });
+  a.click(); URL.revokeObjectURL(a.href);
+});
+$('#importSites').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const j = JSON.parse(await f.text()); sites.list = (j.sources || j).map(clean); renderSites(); setSitesMsg(`Imported ${sites.list.length} sites — not saved yet`, 'dirty'); }
+  catch (err) { setSitesMsg('Import failed: ' + err.message, 'dirty'); }
+  e.target.value = '';
+});
+window.addEventListener('beforeunload', (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+/* ── events ── */
+['#q', '#retailer', '#onlyBargains', '#hideNoRef', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
+$('#thr').addEventListener('input', () => { state.thr = Number($('#thr').value) || 0; renderAll(); });
+$('#runSel').addEventListener('change', (e) => loadRun(e.target.value).catch(err => status(err.message)));
+document.querySelectorAll('#tbl th').forEach(th => th.addEventListener('click', () => {
+  const k = th.dataset.k;
+  if (state.sortK === k) state.sortAsc = !state.sortAsc; else { state.sortK = k; state.sortAsc = ['name', 'retailer', 'vintage', 'refSource', 'price'].includes(k); }
+  renderTable(filtered());
+}));
+$('#file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const j = JSON.parse(await f.text());
+  setData(j.wines || j, j.summary);
+  status(`Loaded ${f.name}`);
+});
+
+loadSites();
+loadRuns().catch(err => { console.error(err); status('Firebase error: ' + err.message); showEmpty(); });
+</script>
+</body>
+</html>
