@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wine Bargains</title>
+<title>Wine Scores</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <style>
   :root {
@@ -41,9 +41,13 @@
   th.num, td.num { text-align: right; }
   th.sorted::after { content: " ▾"; } th.sorted.asc::after { content: " ▴"; }
   td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  tr.bargain td { background: var(--good-soft); }
-  tr.bargain.great td { background: #cfeedd; }
-  tr.bargain td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+  tr.top td { background: var(--good-soft); }
+  tr.top.great td { background: #cfeedd; }
+  tr.top td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+  .crit { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #f3eef0; font-size: 11px; margin: 1px 3px 1px 0; white-space: nowrap; }
+  .crit.tier1 { background: var(--wine-soft); color: var(--wine); font-weight: 600; }
+  .score { font-weight: 700; font-size: 15px; }
+  .score.hi { color: var(--good); }
   tr.hl td { outline: 2px solid var(--wine); outline-offset: -2px; }
   td a { color: var(--wine); text-decoration: none; } td a:hover { text-decoration: underline; }
   .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; background: var(--wine-soft); color: var(--wine); white-space: nowrap; }
@@ -95,7 +99,7 @@
 </head>
 <body>
 <header>
-  <h1>🍷 Wine Bargains</h1>
+  <h1>🍷 Wine Scores</h1>
   <nav class="tabs">
     <a href="#results" data-tab="results">Results</a>
     <a href="#settings" data-tab="settings">Settings <span class="dot" id="settingsDot" hidden></span></a>
@@ -104,7 +108,7 @@
   <span class="sub results-only" id="subtitle">—</span>
   <span class="spacer"></span>
   <label class="muted small results-only">Run <select id="runSel"></select></label>
-  <label class="muted small results-only" title="View filter only — the threshold wine.js uses for the email is on the Settings tab">Highlight ≥ <input id="thr" type="number" min="0" max="80" step="1" style="width:64px"> %</label>
+  <label class="muted small results-only" title="View only — the threshold wine.js uses for the email is on the Settings tab">Highlight ≥ <input id="thr" type="number" min="80" max="100" step="1" style="width:64px"> pts</label>
   <label class="btn small results-only">Load JSON…<input id="file" type="file" accept=".json" hidden></label>
   <span id="status"></span>
 </header>
@@ -113,24 +117,28 @@
   <section class="tiles" id="tiles"></section>
 
   <section class="panel">
-    <h2>Price per bottle vs. % below national average <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
+    <h2>Price per bottle vs. <select id="yAxis" style="font-weight:600">
+        <option value="critic">best critic score</option>
+        <option value="customer">customer rating (Total Wine)</option>
+      </select>
+      <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
     <div class="chartwrap"><canvas id="chart"></canvas></div>
     <div class="legend">
-      <span><i style="background:var(--good)"></i>Bargain</span>
-      <span><i style="background:var(--other)"></i>Not a bargain</span>
-      <span><i style="background:#fff;border:2px solid var(--other)"></i>Low-confidence reference (retailer's own regular price)</span>
+      <span><i style="background:var(--good)"></i><span id="lgHi">Highlighted</span></span>
+      <span><i style="background:var(--other)"></i>Other</span>
       <span id="shapeLegend"></span>
-      <span>Dashed line = bargain threshold · log price scale</span>
+      <span id="lgNote">Dashed line = highlight threshold · log price scale</span>
     </div>
   </section>
 
   <section class="panel">
     <h2>Wines <span class="hint" id="countHint"></span></h2>
     <div class="controls">
-      <input type="search" id="q" placeholder="Search wine, region, grape…" style="min-width:240px">
+      <input type="search" id="q" placeholder="Search wine, region, grape, critic…" style="min-width:240px">
       <select id="retailer"><option value="">All retailers</option></select>
-      <label><input type="checkbox" id="onlyBargains"> Bargains only</label>
-      <label><input type="checkbox" id="hideNoRef"> Hide wines with no reference</label>
+      <select id="criticSel"><option value="">Any critic</option></select>
+      <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
+      <label><input type="checkbox" id="onlyHi"> Highlighted only</label>
       <label>Max $/btl <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
     </div>
     <div class="tablewrap">
@@ -140,11 +148,9 @@
           <th data-k="vintage">Vintage</th>
           <th data-k="retailer">Retailer</th>
           <th data-k="price" class="num">Price/btl</th>
-          <th data-k="refPrice" class="num">Nat'l avg (750ml)</th>
-          <th data-k="bargainPct" class="num sorted">% below</th>
-          <th data-k="savings" class="num">Save/btl</th>
-          <th data-k="rating" class="num">Rating</th>
-          <th data-k="refSource">Reference</th>
+          <th data-k="criticScore" class="num sorted">Best score</th>
+          <th data-k="criticRank">Critics <span class="muted" style="font-weight:400">(most respected first)</span></th>
+          <th data-k="rating" class="num">Customer rating</th>
         </tr></thead>
         <tbody></tbody>
       </table>
@@ -159,7 +165,7 @@
 
 <main class="tab" id="tab-settings" hidden>
   <section class="panel">
-    <h2>Email <span class="hint">the bargain table and failed searches are emailed after each run</span></h2>
+    <h2>Email <span class="hint">the top-scored wines and any failed searches are emailed after each run</span></h2>
     <div class="form">
       <label for="optEmailOn">Send email</label>
       <div><label style="font-weight:400"><input type="checkbox" id="optEmailOn"> Email the results after each run</label></div>
@@ -197,28 +203,15 @@
       <div><label style="font-weight:400"><input type="checkbox" id="optPlaywright"> Use Playwright when other methods fail</label>
         <div class="help">Needs <code>npm i playwright</code> and <code>npx playwright install chromium</code> on the machine running wine.js.</div></div>
 
-      <label>National-average price sources</label>
-      <div>
-        <label style="font-weight:400;margin-right:18px"><input type="checkbox" id="optSrcWs"> Wine-Searcher <span class="muted small">(Avg. Price ex-tax, per 750ml)</span></label>
-        <label style="font-weight:400"><input type="checkbox" id="optSrcViv"> Vivino <span class="muted small">(average price, US)</span></label>
-        <div class="help">The reference price is the average of whichever sources find the wine. Wine-Searcher blocks scripts, so it is fetched through HasData (per the setting above), at about 1 HasData request per wine.
-          Vivino is fetched directly, with HasData as the fallback. Results are cached for the number of days below, so each wine is only looked up once a month.</div></div>
-
-      <label for="optMaxLookups">Max new lookups per run</label>
-      <div><input type="number" id="optMaxLookups" min="0" step="10" style="width:110px"> wines
-        <div class="help">Wines not looked up yet are picked up on later runs. The first run over all sites is roughly 550 wines.</div></div>
-
-      <label for="optConc">Lookups in parallel</label>
-      <div><input type="number" id="optConc" min="1" max="8" step="1" style="width:110px"> at a time <div class="help">Higher is faster, but more likely to be rate-limited.</div></div>
-
       <label for="optTwPages">Max listing pages per site</label>
       <div><input type="number" id="optTwPages" min="1" max="100" step="1" style="width:110px"> pages <div class="help">Total Wine shows 24 wines per page.</div></div>
 
-      <label for="optBargain">Bargain threshold</label>
-      <div><input type="number" id="optBargain" min="0" max="90" step="1" style="width:110px"> % below national average <div class="help">Used for the email and saved with each run.</div></div>
+      <label for="optScoreHi">Highlight critic scores of</label>
+      <div><input type="number" id="optScoreHi" min="80" max="100" step="1" style="width:110px"> points or more
+        <div class="help">Used for the email's top table and the dashboard highlight. Scores come from the retailers' own listings (Bin Ends descriptions, Total Wine badges). Jancis Robinson's /20 scores are converted approximately.</div></div>
 
-      <label for="optTtl">Reuse price lookups for</label>
-      <div><input type="number" id="optTtl" min="0" max="365" step="1" style="width:110px"> days</div>
+      <label for="optMinRev">Customer ratings need at least</label>
+      <div><input type="number" id="optMinRev" min="0" step="5" style="width:110px"> reviews <div class="help">For the email's "top customer-rated" list (Total Wine star ratings).</div></div>
     </div>
   </section>
 
@@ -299,10 +292,16 @@ const fmt$ = (n) => n == null ? '—' : '$' + Number(n).toLocaleString(undefined
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const status = (t) => $('#status').textContent = t;
 
-const state = { wines: [], summary: null, sortK: 'bargainPct', sortAsc: false, thr: 20, highlight: null };
+const state = { wines: [], summary: null, sortK: 'criticScore', sortAsc: false, thr: 93, highlight: null, y: 'critic' };
 let chart;
 
-function isBargain(w) { return w.bargainPct != null && w.bargainPct >= state.thr && w.refConfidence !== 'low'; }
+// Most respected first (same order wine.js uses): Vinous, Wine Advocate, Wine Spectator, Jancis Robinson, …
+const CRITIC_ORDER = ['V', 'RP', 'WS', 'JR', 'JD', 'JS', 'D', 'WE', 'BH', 'W&S', 'JH', 'TA', 'F', 'GP', 'WW', 'TP'];
+const CRITIC_NAMES = { V: 'Vinous', RP: 'Wine Advocate', WS: 'Wine Spectator', JR: 'Jancis Robinson', JD: 'Jeb Dunnuck', JS: 'James Suckling', D: 'Decanter', WE: 'Wine Enthusiast',
+  BH: 'Burghound', 'W&S': 'Wine & Spirits', JH: 'James Halliday', TA: 'Tim Atkin', F: 'Falstaff', GP: 'Guía Peñín', WW: 'Wilfred Wong', TP: 'Tasting Panel' };
+const TIER1 = new Set(['V', 'RP', 'WS', 'JR']);
+const critRank = (w) => (w.criticScores && w.criticScores.length ? CRITIC_ORDER.indexOf(w.criticScores[0].key) : 99);
+function isHi(w) { return w.criticScore != null && w.criticScore >= state.thr; }
 
 /* ── loading ── */
 async function loadRuns() {
@@ -310,7 +309,7 @@ async function loadRuns() {
   status('Loading runs…');
   const snap = await db.collection(COL_RUNS).orderBy('runDate', 'desc').limit(60).get();
   const runs = snap.docs.map(d => d.data());
-  $('#runSel').innerHTML = runs.map(r => `<option value="${r.runDate}">${r.runDate} · ${r.bargains ?? '?'} bargains</option>`).join('');
+  $('#runSel').innerHTML = runs.map(r => `<option value="${r.runDate}">${r.runDate} · ${r.totalWines ?? '?'} wines${r.highlighted != null ? ` · ${r.highlighted} scoring ${r.scoreHighlight}+` : ''}</option>`).join('');
   if (!runs.length) { status('No runs in Firebase yet'); showEmpty(); return; }
   await loadRun(runs[0].runDate, runs[0]);
 }
@@ -324,63 +323,66 @@ async function loadRun(runDate, summary) {
 }
 
 function setData(wines, summary) {
-  state.wines = wines;
+  state.wines = wines.map(w => ({ ...w, criticRank: critRank(w) }));
   state.summary = summary || {};
-  state.thr = Number(summary?.bargainThresholdPct ?? 20);
+  state.thr = Number(summary?.scoreHighlight ?? 93);
   $('#thr').value = state.thr;
   const rets = [...new Set(wines.map(w => w.retailer))].sort();
   $('#retailer').innerHTML = '<option value="">All retailers</option>' + rets.map(r => `<option>${esc(r)}</option>`).join('');
+  const crits = [...new Set(wines.flatMap(w => (w.criticScores || []).map(c => c.key)))].sort((a, b) => CRITIC_ORDER.indexOf(a) - CRITIC_ORDER.indexOf(b));
+  $('#criticSel').innerHTML = '<option value="">Any critic</option>' + crits.map(k => `<option value="${esc(k)}">${esc(CRITIC_NAMES[k] || k)} (${wines.filter(w => (w.criticScores || []).some(c => c.key === k)).length})</option>`).join('');
   $('#subtitle').textContent = summary?.runDate ? `run of ${summary.runDate}` : '';
   renderAll();
 }
 
 function showEmpty() {
   $('#tiles').innerHTML = '';
-  document.querySelector('#tbl tbody').innerHTML = `<tr><td colspan="9" class="empty">No data loaded yet.</td></tr>`;
+  document.querySelector('#tbl tbody').innerHTML = `<tr><td colspan="7" class="empty">No data loaded yet.</td></tr>`;
 }
 
 /* ── filtering ── */
 function filtered() {
   const q = $('#q').value.trim().toLowerCase();
-  const r = $('#retailer').value;
-  const onlyB = $('#onlyBargains').checked, hideNo = $('#hideNoRef').checked;
+  const r = $('#retailer').value, c = $('#criticSel').value;
+  const onlyS = $('#onlyScored').checked, onlyH = $('#onlyHi').checked;
   const maxP = Number($('#maxPrice').value) || Infinity;
   return state.wines.filter(w =>
     (!r || w.retailer === r) &&
-    (!onlyB || isBargain(w)) &&
-    (!hideNo || w.refPrice != null) &&
+    (!c || (w.criticScores || []).some(x => x.key === c)) &&
+    (!onlyS || w.criticScore != null) &&
+    (!onlyH || isHi(w)) &&
     (w.price <= maxP) &&
-    (!q || `${w.name} ${w.vintage} ${(w.tags || []).join(' ')} ${w.vendor || ''}`.toLowerCase().includes(q)));
+    (!q || `${w.name} ${w.vintage} ${(w.tags || []).join(' ')} ${w.vendor || ''} ${w.criticSummary || ''} ${(w.criticScores || []).map(x => x.name).join(' ')}`.toLowerCase().includes(q)));
 }
 
 /* ── tiles ── */
 function renderTiles(list) {
-  const bargains = list.filter(isBargain);
-  const best = [...bargains].sort((a, b) => b.bargainPct - a.bargainPct)[0];
-  const bestSave = [...bargains].sort((a, b) => (b.savings || 0) - (a.savings || 0))[0];
-  const fails = state.summary?.failures || [];
-  const srcFails = (state.summary?.sources || []).filter(s => !s.ok).length;
-  const medPct = (() => { const v = list.map(w => w.bargainPct).filter(x => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; })();
+  const scored = list.filter(w => w.criticScore != null);
+  const hi = list.filter(isHi);
+  const best = [...scored].sort((a, b) => b.criticScore - a.criticScore || a.price - b.price)[0];
+  const value = [...hi].sort((a, b) => a.price - b.price)[0];
+  const cust = list.filter(w => w.rating && (w.ratingCount || 0) >= 20).sort((a, b) => b.rating - a.rating || b.ratingCount - a.ratingCount)[0];
+  const fails = (state.summary?.sources || []).filter(s => !s.ok).length;
   $('#tiles').innerHTML = `
-    <div class="tile"><div class="k">Wines shown</div><div class="v">${list.length}</div><div class="d">${list.filter(w => w.refPrice != null).length} with a reference price</div></div>
-    <div class="tile good"><div class="k">Bargains ≥ ${state.thr}%</div><div class="v">${bargains.length}</div><div class="d">median discount ${medPct == null ? '—' : medPct + '%'}</div></div>
-    <div class="tile good"><div class="k">Deepest discount</div><div class="v">${best ? best.bargainPct + '%' : '—'}</div><div class="d" title="${esc(best?.name)}">${best ? esc(best.name) + ' ' + esc(best.vintage || '') : ''}</div></div>
-    <div class="tile good"><div class="k">Biggest $ saving/btl</div><div class="v">${bestSave ? fmt$(bestSave.savings) : '—'}</div><div class="d" title="${esc(bestSave?.name)}">${bestSave ? esc(bestSave.name) : ''}</div></div>
-    <div class="tile ${fails.length ? 'bad' : ''}"><div class="k">Failed searches</div><div class="v">${fails.length}</div><div class="d">${srcFails} of ${(state.summary?.sources || []).length} sources failed</div></div>`;
+    <div class="tile"><div class="k">Wines shown</div><div class="v">${list.length}</div><div class="d">${scored.length} with critic scores · ${list.filter(w => w.rating).length} with customer ratings</div></div>
+    <div class="tile good"><div class="k">Scoring ${state.thr}+</div><div class="v">${hi.length}</div><div class="d">${hi.filter(w => TIER1.has(w.criticScores[0].key)).length} from Vinous / Advocate / Spectator / Robinson</div></div>
+    <div class="tile good"><div class="k">Top score</div><div class="v">${best ? best.criticScore : '—'}</div><div class="d" title="${esc(best?.name)}">${best ? `${esc(best.name)} · ${fmt$(best.price)}` : ''}</div></div>
+    <div class="tile good"><div class="k">Cheapest ${state.thr}+</div><div class="v">${value ? fmt$(value.price) : '—'}</div><div class="d" title="${esc(value?.name)}">${value ? `${esc(value.name)} · ${value.criticScore} pts` : ''}</div></div>
+    <div class="tile ${fails ? 'bad' : ''}"><div class="k">Failed searches</div><div class="v">${fails}</div><div class="d">of ${(state.summary?.sources || []).length} sites${cust ? ` · top customer: ${cust.rating.toFixed(1)}★` : ''}</div></div>`;
 }
 
 /* ── chart ── */
 const thresholdLine = {
   id: 'thresholdLine',
   afterDatasetsDraw(c) {
+    if (state.y !== 'critic') return;
     const y = c.scales.y, x = c.scales.x, ctx = c.ctx;
     const yy = y.getPixelForValue(state.thr);
+    if (yy < y.top || yy > y.bottom) return;
     ctx.save();
     ctx.strokeStyle = '#1f7a4d'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(x.left, yy); ctx.lineTo(x.right, yy); ctx.stroke();
-    ctx.setLineDash([]); ctx.strokeStyle = '#c9bcc0';
-    const y0 = y.getPixelForValue(0); ctx.beginPath(); ctx.moveTo(x.left, y0); ctx.lineTo(x.right, y0); ctx.stroke();
-    ctx.fillStyle = '#1f7a4d'; ctx.font = '11px system-ui'; ctx.fillText(`bargain ≥ ${state.thr}%`, x.left + 6, yy - 5);
+    ctx.fillStyle = '#1f7a4d'; ctx.font = '11px system-ui'; ctx.fillText(`${state.thr}+ points`, x.left + 6, yy - 5);
     ctx.restore();
   }
 };
@@ -397,20 +399,25 @@ function renderShapeLegend() {
 
 function renderChart(list) {
   renderShapeLegend();
-  const pts = list.filter(w => w.bargainPct != null).map(w => ({
-    x: w.price, y: w.bargainPct, w,
-  }));
+  const critic = state.y === 'critic';
+  $('#lgHi').textContent = critic ? `${state.thr}+ points` : '4.5★ or better';
+  $('#lgNote').textContent = critic ? 'Dashed line = highlight threshold · log price scale · scores within a point are spread slightly so they don’t overlap' : `Only wines with ${20}+ reviews · log price scale`;
+  // small deterministic jitter so many wines at the same integer score stay visible
+  const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((h % 100) / 100 - 0.5) * 0.5; };
+  const pts = (critic ? list.filter(w => w.criticScore != null).map(w => ({ x: w.price, y: w.criticScore + jit(w), w }))
+                      : list.filter(w => w.rating && (w.ratingCount || 0) >= 20).map(w => ({ x: w.price, y: w.rating, w })));
+  const hiF = critic ? isHi : (w) => w.rating >= 4.5;
   const css = getComputedStyle(document.documentElement);
   const good = css.getPropertyValue('--good').trim(), other = css.getPropertyValue('--other').trim(), wine = css.getPropertyValue('--wine').trim();
   const data = {
     datasets: [{
       data: pts,
       pointStyle: pts.map(p => retailerStyle(p.w.retailer)),
-      pointRadius: pts.map(p => p.w === state.highlight ? 9 : isBargain(p.w) ? 6 : 4),
+      pointRadius: pts.map(p => p.w === state.highlight ? 9 : hiF(p.w) ? 6 : 4),
       pointHoverRadius: 9,
-      backgroundColor: pts.map(p => p.w.refConfidence === 'low' ? '#ffffff' : isBargain(p.w) ? good + 'cc' : other + '99'),
-      borderColor: pts.map(p => p.w === state.highlight ? wine : isBargain(p.w) ? good : other),
-      borderWidth: pts.map(p => p.w === state.highlight ? 3 : p.w.refConfidence === 'low' ? 1.5 : 1),
+      backgroundColor: pts.map(p => hiF(p.w) ? good + 'cc' : other + '99'),
+      borderColor: pts.map(p => p.w === state.highlight ? wine : hiF(p.w) ? good : other),
+      borderWidth: pts.map(p => p.w === state.highlight ? 3 : 1),
     }]
   };
   const opts = {
@@ -418,7 +425,9 @@ function renderChart(list) {
     scales: {
       x: { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log scale)' },
            ticks: { callback: (v) => [5,10,20,30,50,100,200,500,1000,2000].includes(v) ? '$' + v : '' }, grid: { color: '#f1eaec' } },
-      y: { title: { display: true, text: '% below national average (bargain %)' }, ticks: { callback: v => v + '%' }, grid: { color: '#f1eaec' } }
+      y: critic
+        ? { title: { display: true, text: 'Best critic score (points)' }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } }
+        : { title: { display: true, text: 'Customer rating (stars)' }, suggestedMin: 3.5, max: 5, grid: { color: '#f1eaec' } }
     },
     plugins: {
       legend: { display: false },
@@ -427,9 +436,8 @@ function renderChart(list) {
         label: (i) => {
           const w = i.raw.w;
           return [`${w.retailer}: ${fmt$(w.price)}${w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}`,
-                  `National avg: ${fmt$(w.refPrice)} /750ml`,
-                  `${w.bargainPct}% below · save ${fmt$(w.savings)}`,
-                  `Ref: ${w.refSource || '—'} (${w.refConfidence || '—'})`];
+                  w.criticSummary ? `Critics: ${w.criticSummary}` : 'No critic scores',
+                  w.rating ? `Customers: ${w.rating.toFixed(1)}★ (${w.ratingCount || 0})` : ''].filter(Boolean);
         } } }
     },
     onClick: (e, els) => { if (els.length) { state.highlight = pts[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
@@ -445,34 +453,28 @@ function renderTable(list, scrollToHl) {
   const rows = [...list].sort((a, b) => {
     const va = a[k], vb = b[k];
     if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
-    return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * dir;
+    return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * dir || (b.criticScore ?? 0) - (a.criticScore ?? 0) || a.price - b.price;
   });
   document.querySelectorAll('#tbl th').forEach(th => {
     th.classList.toggle('sorted', th.dataset.k === k); th.classList.toggle('asc', th.dataset.k === k && state.sortAsc);
   });
   $('#countHint').textContent = `${rows.length} of ${state.wines.length}`;
   document.querySelector('#tbl tbody').innerHTML = rows.map((w, i) => {
-    const b = isBargain(w);
-    const cls = [b ? 'bargain' : '', b && w.bargainPct >= state.thr + 15 ? 'great' : '', w === state.highlight ? 'hl' : ''].join(' ');
-    const pctCls = w.bargainPct == null ? '' : w.bargainPct > 0 ? 'pos' : 'neg';
-    return `<tr class="${cls}" data-i="${i}" ${w === state.highlight ? 'id="hlrow"' : ''}>
+    const h = isHi(w);
+    const cls = [h ? 'top' : '', h && w.criticScore >= state.thr + 3 ? 'great' : '', w === state.highlight ? 'hl' : ''].join(' ');
+    const crit = (w.criticScores || []).map(c => `<span class="crit ${TIER1.has(c.key) ? 'tier1' : ''}" title="${esc(c.name)}: ${esc(c.raw || '')}">${esc(c.key)} ${c.key === 'JR' ? esc(((c.raw || '').match(/\b1\d(?:\.5)?\b/) || [c.points])[0]) + '/20' : c.points}</span>`).join('');
+    return `<tr class="${cls}" ${w === state.highlight ? 'id="hlrow"' : ''}>
       <td><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
         ${w.sizeMl && w.sizeMl !== 750 ? `<span class="muted small">(${w.sizeMl}ml)</span>` : ''}
-        ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}
-        ${b ? '<span class="pill" style="background:#1f7a4d;color:#fff">bargain</span>' : ''}</td>
+        ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}</td>
       <td>${esc(w.vintage || '')}</td>
       <td>${esc(w.retailer)}</td>
-      <td class="num">${fmt$(w.price)}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
-      <td class="num">${fmt$(w.refPrice)}${w.refLow && w.refHigh ? `<div class="muted small">${fmt$(w.refLow)}–${fmt$(w.refHigh)}</div>` : ''}</td>
-      <td class="num"><span class="pct ${pctCls}">${w.bargainPct == null ? '—' : w.bargainPct + '%'}</span></td>
-      <td class="num">${w.savings == null ? '—' : fmt$(w.savings)}</td>
-      <td class="num">${w.rating ? w.rating.toFixed(1) + (w.ratingCount ? `<span class="muted small"> (${w.ratingCount})</span>` : '')
-        : w.vivinoRating ? `${w.vivinoRating.toFixed(1)}<span class="muted small" title="Vivino rating"> Vivino</span>` : '—'}</td>
-      <td class="small">${w.refSource ? `<span class="pill ${w.refConfidence === 'low' ? 'low' : ''}">${esc(w.refConfidence)}</span> ${
-          w.refLinks ? Object.entries(w.refLinks).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' + ') : esc(w.refSource)}` : '<span class="muted">no reference</span>'}
-        ${w.refNote ? `<div class="muted small">${esc(w.refNote)}</div>` : ''}</td>
+      <td class="num">${fmt$(w.price)}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
+      <td class="num">${w.criticScore != null ? `<span class="score ${h ? 'hi' : ''}">${w.criticScore}</span>` : '<span class="muted">—</span>'}</td>
+      <td>${crit || '<span class="muted small">none published</span>'}</td>
+      <td class="num">${w.rating ? `${w.rating.toFixed(1)}★<span class="muted small"> (${w.ratingCount || 0})</span>` : '—'}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="9" class="empty">No wines match these filters.</td></tr>`;
+  }).join('') || `<tr><td colspan="7" class="empty">No wines match these filters.</td></tr>`;
   if (scrollToHl) document.getElementById('hlrow')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
@@ -480,13 +482,12 @@ function renderTable(list, scrollToHl) {
 function renderFails() {
   const s = state.summary || {};
   const srcs = s.sources || [], fails = s.failures || [];
-  const ref = fails.filter(f => f.stage === 'reference'), other = fails.filter(f => !['reference', 'source'].includes(f.stage));
+  const other = fails.filter(f => f.stage !== 'source');
   $('#fails').innerHTML = `
     <table style="margin-bottom:10px"><thead><tr><th>Search</th><th class="num">Wines</th><th>Status</th></tr></thead><tbody>
     ${srcs.map(x => `<tr><td><a href="${esc(x.url)}" target="_blank">${esc(x.label)}</a></td><td class="num">${x.count}</td>
       <td class="small">${x.ok ? '✅ ok' : `<span class="src">❌ failed</span> <span class="muted">${esc(x.error)}</span>`}</td></tr>`).join('')}
     </tbody></table>
-    ${ref.length ? `<details><summary><b>${ref.length}</b> national-average price lookups failed</summary><ul class="fails small">${ref.map(f => `<li>${esc(f.name)} — <span class="muted">${esc(f.error)}</span></li>`).join('')}</ul></details>` : '<div class="muted small">All price lookups succeeded.</div>'}
     ${other.length ? `<ul class="fails small">${other.map(f => `<li class="src">[${esc(f.stage)}] ${esc(f.name)} — ${esc(f.error)}</li>`).join('')}</ul>` : ''}`;
 }
 
@@ -503,7 +504,7 @@ const DEFAULT_SOURCES = [
 ];
 const KNOWN_RETAILERS = { 'totalwine.com': 'Total Wine', 'binendswine.com': 'Bin Ends', 'wine.com': 'Wine.com', 'klwines.com': 'K&L Wines', 'astorwines.com': 'Astor Wines' };
 const sites = { list: [], saved: '[]' };
-const DEFAULT_OPTS = { hasdataMode: 'fallback', usePlaywright: true, priceSources: { wineSearcher: true, vivino: true }, maxLookups: 200, lookupConcurrency: 3, twMaxPages: 25, bargainPct: 20, refTtlDays: 30, emailEnabled: true, emailTo: [] };
+const DEFAULT_OPTS = { hasdataMode: 'fallback', usePlaywright: true, twMaxPages: 25, scoreHighlight: 93, minCustomerReviews: 20, emailEnabled: true, emailTo: [] };
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 let emailList = [];
 function renderEmails() {
@@ -531,12 +532,9 @@ function readOpts() {
   return {
     hasdataMode: document.querySelector('input[name=hasdata]:checked')?.value || 'fallback',
     usePlaywright: $('#optPlaywright').checked,
-    priceSources: { wineSearcher: $('#optSrcWs').checked, vivino: $('#optSrcViv').checked },
-    maxLookups: Math.max(0, Number($('#optMaxLookups').value) || 0),
-    lookupConcurrency: Math.min(8, Math.max(1, Number($('#optConc').value) || 1)),
     twMaxPages: Math.max(1, Number($('#optTwPages').value) || 1),
-    bargainPct: Math.max(0, Number($('#optBargain').value) || 0),
-    refTtlDays: Math.max(0, Number($('#optTtl').value) || 0),
+    scoreHighlight: Math.min(100, Math.max(80, Number($('#optScoreHi').value) || 93)),
+    minCustomerReviews: Math.max(0, Number($('#optMinRev').value) || 0),
     emailEnabled: $('#optEmailOn').checked,
     emailTo: [...emailList],
   };
@@ -545,10 +543,8 @@ function writeOpts(v) {
   const o = { ...DEFAULT_OPTS, ...v };
   document.querySelectorAll('input[name=hasdata]').forEach(r => r.checked = r.value === o.hasdataMode);
   $('#optPlaywright').checked = !!o.usePlaywright;
-  const ps = { ...DEFAULT_OPTS.priceSources, ...(o.priceSources || {}) };
-  $('#optSrcWs').checked = !!ps.wineSearcher; $('#optSrcViv').checked = !!ps.vivino;
-  $('#optMaxLookups').value = o.maxLookups; $('#optConc').value = o.lookupConcurrency; $('#optTwPages').value = o.twMaxPages;
-  $('#optBargain').value = o.bargainPct; $('#optTtl').value = o.refTtlDays;
+  $('#optTwPages').value = o.twMaxPages;
+  $('#optScoreHi').value = o.scoreHighlight; $('#optMinRev').value = o.minCustomerReviews;
   $('#hasdataHelp').textContent = HASDATA_HELP[o.hasdataMode] || '';
   $('#optEmailOn').checked = o.emailEnabled !== false;
   emailList = Array.isArray(o.emailTo) ? o.emailTo.filter(x => EMAIL_RE.test(x)) : [];
@@ -732,7 +728,7 @@ async function loadDebugList() {
   try {
     const snap = await db.collection('wine_debug_index').orderBy('startedAt', 'desc').limit(30).get();
     const runs = snap.docs.map(d => d.data());
-    $('#dbgSel').innerHTML = runs.map(r => `<option value="${esc(r.runId)}">${esc(fmtDate(r.startedAt))} · ${r.wines} wines · ${r.failures} failures${r.crashed ? ' · CRASHED' : ''}${r.dryRun ? ' · dry run' : ''}</option>`).join('');
+    $('#dbgSel').innerHTML = runs.map(r => `<option value="${esc(r.runId)}">${esc(fmtDate(r.startedAt))} · ${r.wines} wines · ${r.scored ?? '?'} scored · ${r.failures} failures${r.crashed ? ' · CRASHED' : ''}${r.dryRun ? ' · dry run' : ''}</option>`).join('');
     if (!runs.length) { $('#dbgStatus').textContent = 'No debug logs yet. They are saved on the next wine.js run.'; return; }
     await loadDebug(runs[0].runId);
   } catch (e) { $('#dbgStatus').textContent = 'Error: ' + e.message; }
@@ -750,8 +746,7 @@ function renderDebug() {
   const sum = d.summary || {};
   const srcs = sum.sources || [];
   const fails = d.failures || [];
-  const attempts = d.attempts || [], lookups = d.lookups || [], reqs = d.requests || [], logs = d.logs || [];
-  const bySrc = lookups.reduce((m, x) => { const r = (m[x.source] = m[x.source] || { n: 0, ok: 0 }); r.n++; if (x.ok) r.ok++; return m; }, {});
+  const attempts = d.attempts || [], reqs = d.requests || [], logs = d.logs || [];
   const stratUsed = attempts.filter(a => a.ok).reduce((m, a) => (m[a.strategy] = (m[a.strategy] || 0) + 1, m), {});
   const hasdataCalls = attempts.filter(a => a.strategy === 'hasdata' && !/not set/.test(a.error || '')).length; // skipped (no key) isn't a call
 
@@ -760,10 +755,10 @@ function renderDebug() {
   ${d.truncated ? `<div class="panel small muted">Some log lines and page snippets were trimmed to fit Firestore's 1 MB document limit. The full log is in wine-debug.json next to wine.js.</div>` : ''}
   <section class="tiles">
     <div class="tile"><div class="k">Started</div><div class="v" style="font-size:17px">${esc(fmtDate(d.startedAt))}</div><div class="d">took ${fmtMs(d.durationMs)}${d.dryRun ? ' · dry run' : ''}</div></div>
-    <div class="tile ${srcs.some(x => !x.ok) ? 'bad' : 'good'}"><div class="k">Sites OK</div><div class="v">${srcs.filter(x => x.ok).length}/${srcs.length}</div><div class="d">${sum.totalWines ?? 0} wines · ${sum.bargains ?? 0} bargains</div></div>
-    <div class="tile ${fails.length ? 'bad' : ''}"><div class="k">Failures</div><div class="v">${fails.length}</div><div class="d">${fails.filter(f => f.stage === 'source').length} site · ${fails.filter(f => f.stage === 'reference').length} price lookup</div></div>
+    <div class="tile ${srcs.some(x => !x.ok) ? 'bad' : 'good'}"><div class="k">Sites OK</div><div class="v">${srcs.filter(x => x.ok).length}/${srcs.length}</div><div class="d">${sum.totalWines ?? 0} wines · ${sum.withCriticScores ?? 0} critic-scored</div></div>
+    <div class="tile ${fails.length ? 'bad' : ''}"><div class="k">Failures</div><div class="v">${fails.length}</div><div class="d">${fails.filter(f => f.stage === 'source').length} site · ${fails.filter(f => f.stage !== 'source').length} other</div></div>
     <div class="tile"><div class="k">HasData calls</div><div class="v">${hasdataCalls}</div><div class="d">mode: ${esc(d.settings?.hasdataMode || '—')} · wins: ${Object.entries(stratUsed).map(([k, v]) => `${k} ${v}`).join(', ') || '—'}</div></div>
-    <div class="tile"><div class="k">Price lookups</div><div class="v">${lookups.filter(x => x.ok).length}/${lookups.length}</div><div class="d">${Object.entries(bySrc).map(([k, v]) => `${k} ${v.ok}/${v.n}`).join(' · ') || 'none this run'}</div></div>
+    <div class="tile"><div class="k">Scores found</div><div class="v">${d.scores?.withCritic ?? '—'}</div><div class="d">wines with critic scores · ${d.scores?.withCustomer ?? '—'} with customer ratings</div></div>
   </section>
 
   <div class="cols2">
@@ -775,7 +770,6 @@ function renderDebug() {
         <dt>Email / Firebase</dt><dd>${d.noEmail ? 'email off' : 'email on'} · ${d.noFirebase ? 'Firebase off' : 'Firebase on'}</dd>
         <dt>Settings from</dt><dd>${esc(d.settingsFrom || '—')}</dd>
         <dt>Sites from</dt><dd>${esc(d.sourcesFrom || '—')}</dd>
-        <dt>Price lookups</dt><dd>${d.reference ? `${d.reference.uniqueWines} unique wines · ${d.reference.fromCache} from cache · ${d.reference.fromOverride} overrides · ${d.reference.freshLookups} new` : '—'}</dd>
         <dt>Keys in .env</dt><dd>${Object.entries(d.envPresent || {}).map(([k, v]) => `<span class="keychip ${v ? 'on' : 'off'}">${v ? '✓' : '✗'} ${esc(k)}</span>`).join('')}</dd>
       </dl>
     </section>
@@ -798,11 +792,6 @@ function renderDebug() {
       <td class="${a.ok ? 'ok' : 'fail'}">${a.ok ? 'OK' : 'FAILED'}${a.error ? `<div class="small" style="font-weight:400">${esc(a.error)}</div>` : ''}
         ${a.snippet ? `<details><summary class="small" style="font-weight:400;cursor:pointer">page content</summary><pre class="snip">${esc(a.snippet)}</pre></details>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No HTML fetches (Shopify sites use their product feed, listed under HTTP requests).</td></tr>'}
     </tbody></table></div>
-  </section>
-
-  <section class="panel"><h2>Price lookups <span class="hint">one row per wine per source · expand a failed row to see the page that came back</span>
-      <label class="small" style="font-weight:400;margin-left:auto"><input type="checkbox" id="lkFailed" ${dbg.lkFailedOnly ? 'checked' : ''}> failed only</label></h2>
-    <div class="tablewrap" style="max-height:520px"><table><thead><tr><th>Time</th><th>Source</th><th>Wine</th><th>Matched as</th><th class="num">Price</th><th>Method</th><th class="num">Took</th><th>Result</th></tr></thead><tbody id="lkRows"></tbody></table></div>
   </section>
 
   <section class="panel"><h2>HTTP requests <span class="hint">${reqs.length} total · ${reqs.filter(r => !r.ok).length} failed</span>
@@ -828,17 +817,7 @@ function renderDebug() {
   $('#logQ').oninput = (e) => { dbg.logQ = e.target.value; renderLog(); };
   $('#reqFailed').onchange = (e) => { dbg.reqFailedOnly = e.target.checked; renderReqs(); };
   $('#logCopy').onclick = () => navigator.clipboard.writeText(logs.map(l => `${fmtT(l.t)} [${l.level}] ${l.msg}`).join('\n')).then(() => $('#logCopy').textContent = 'Copied ✓');
-  $('#lkFailed').onchange = (e) => { dbg.lkFailedOnly = e.target.checked; renderLookups(); };
-  renderLog(); renderReqs(); renderLookups();
-}
-function renderLookups() {
-  const rows = (dbg.data.lookups || []).filter(x => !dbg.lkFailedOnly || !x.ok);
-  $('#lkRows').innerHTML = rows.map(x => `<tr><td class="small muted">${fmtT(x.t)}</td><td><b>${esc(x.source)}</b></td><td>${esc(x.wine)}</td>
-    <td class="small">${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.matched || 'open')}</a>` : esc(x.matched || '')}${x.score != null ? `<span class="muted"> · match ${x.score}</span>` : ''}</td>
-    <td class="num">${x.price != null ? fmt$(x.price) : '—'}</td><td class="small">${esc(x.method || '')}</td><td class="num">${fmtMs(x.ms)}</td>
-    <td class="${x.ok ? 'ok' : 'fail'}">${x.ok ? 'OK' : 'FAILED'}${x.error ? `<div class="small" style="font-weight:400">${esc(x.error)}</div>` : ''}
-      ${x.snippet ? `<details><summary class="small" style="font-weight:400;cursor:pointer">page content</summary><pre class="snip">${esc(x.snippet)}</pre></details>` : ''}</td></tr>`).join('')
-    || '<tr><td colspan="8" class="muted">No price lookups this run (all cached, or sources turned off).</td></tr>';
+  renderLog(); renderReqs();
 }
 function renderLog() {
   const q = dbg.logQ.toLowerCase();
@@ -861,12 +840,13 @@ $('#dbgFile').addEventListener('change', async (e) => {
 });
 
 /* ── events ── */
-['#q', '#retailer', '#onlyBargains', '#hideNoRef', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
+['#q', '#retailer', '#criticSel', '#onlyScored', '#onlyHi', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
+$('#yAxis').addEventListener('change', (e) => { state.y = e.target.value; renderChart(filtered()); });
 $('#thr').addEventListener('input', () => { state.thr = Number($('#thr').value) || 0; renderAll(); });
 $('#runSel').addEventListener('change', (e) => loadRun(e.target.value).catch(err => status(err.message)));
 document.querySelectorAll('#tbl th').forEach(th => th.addEventListener('click', () => {
   const k = th.dataset.k;
-  if (state.sortK === k) state.sortAsc = !state.sortAsc; else { state.sortK = k; state.sortAsc = ['name', 'retailer', 'vintage', 'refSource', 'price'].includes(k); }
+  if (state.sortK === k) state.sortAsc = !state.sortAsc; else { state.sortK = k; state.sortAsc = ['name', 'retailer', 'vintage', 'criticRank', 'price'].includes(k); }
   renderTable(filtered());
 }));
 $('#file').addEventListener('change', async (e) => {
