@@ -5,8 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wine Bargains</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
   :root {
     --bg: #faf7f5; --panel: #ffffff; --ink: #231a1d; --muted: #75686c; --line: #ece4e6;
@@ -270,22 +268,29 @@
   <div id="dbgBody"><div class="panel empty">No debug log loaded yet.</div></div>
 </main>
 
+<!-- ── Firebase config (same project as lib/firebase_public.js; a Firebase web apiKey is public by design —
+     access is controlled by the Firestore security rules) ── -->
 <script>
-/* ── Firebase: paste the same web config you use in zillow.html ── */
-const firebaseConfig = {
-  apiKey: "PASTE_FROM_zillow.html",
-  authDomain: "kids-15b5a.firebaseapp.com",
-  projectId: "kids-15b5a",
-  storageBucket: "kids-15b5a.appspot.com",
-  messagingSenderId: "PASTE",
-  appId: "PASTE"
-};
+  window.WINE_FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBneeyGlDn5csKxfxEW1rufZ6-d8mBF2ow",
+    authDomain: "public-4b925.firebaseapp.com",
+    projectId: "public-4b925",
+    storageBucket: "public-4b925.firebasestorage.app",
+    messagingSenderId: "204296915157",
+    appId: "1:204296915157:web:1ba42818704e3bcaa9ba5c",
+    measurementId: "G-E85CLC0M3W",
+  };
+</script>
+
+<script>
 const COL_DEALS = 'wine_deals', COL_RUNS = 'wine_runs';
 
+/* db is set by the Firebase module at the bottom of the page once anonymous sign-in succeeds.
+   It wraps the modular SDK with db.collection(name).doc(id).get()/set(), .where/.orderBy/.limit().get(),
+   all under artifacts/<appId>/public/data/<name> — the same layout as zillow.html. */
 let db = null;
-try {
-  if (!firebaseConfig.apiKey.startsWith('PASTE')) { firebase.initializeApp(firebaseConfig); db = firebase.firestore(); }
-} catch (e) { console.warn(e); }
+let fbState = 'connecting'; // connecting | ready | failed
+let fbError = '';
 
 const $ = (s) => document.querySelector(s);
 const fmt$ = (n) => n == null ? '—' : '$' + Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -299,7 +304,7 @@ function isBargain(w) { return w.bargainPct != null && w.bargainPct >= state.thr
 
 /* ── loading ── */
 async function loadRuns() {
-  if (!db) { status('Firebase not configured — use "Load JSON…" with wine-results.json'); showEmpty(); return; }
+  if (!db) { status(fbState === 'connecting' ? 'Connecting to Firebase…' : `Firebase unavailable (${fbError}) — use "Load JSON…" with wine-results.json`); showEmpty(); return; }
   status('Loading runs…');
   const snap = await db.collection(COL_RUNS).orderBy('runDate', 'desc').limit(60).get();
   const runs = snap.docs.map(d => d.data());
@@ -614,11 +619,12 @@ function updateSitesBar() {
   const bad = sites.list.some((s, i) => !validUrl(s.url) || sites.list.findIndex(x => x.url.trim() === s.url.trim()) !== i);
   const dirty = isDirty();
   $('#saveSites').disabled = !db || !dirty || bad || !!$('#emailNew').value.trim();
-  $('#saveSites').title = !db ? 'Firebase not configured — use Export and put wine-sources.json next to wine.js' : bad ? 'Fix invalid or duplicate URLs first' : '';
+  $('#saveSites').title = !db ? `Not connected to Firebase${fbError ? ` (${fbError})` : ''} — use Export and put wine-sources.json next to wine.js` : bad ? 'Fix invalid or duplicate URLs first' : '';
   const pendingEmail = $('#emailNew').value.trim();
   if (bad) setSitesMsg('Fix the highlighted URL(s) before saving', 'dirty');
   else if (pendingEmail) setSitesMsg('Click "Add" (or press Enter) for the address you typed, or clear it', 'dirty');
-  else if (dirty) setSitesMsg(db ? 'Unsaved changes' : 'Unsaved changes — Firebase not configured, use Export', 'dirty');
+  else if (dirty) setSitesMsg(db ? 'Unsaved changes' : fbState === 'connecting' ? 'Unsaved changes — still connecting to Firebase…' : 'Unsaved changes — not connected to Firebase, use Export', 'dirty');
+  else if (!db && fbState === 'failed') setSitesMsg(`Not connected to Firebase: ${fbError}`, 'dirty');
   else setSitesMsg(`${sites.list.filter(s => s.enabled).length} of ${sites.list.length} sites enabled · HasData: ${readOpts().hasdataMode}`);
   $('#settingsDot').hidden = !dirty;
 }
@@ -681,7 +687,7 @@ $('#saveSites').addEventListener('click', async () => {
     await db.collection('wine_config').doc('settings').set({ ...o, updatedAt: now });
     sites.list = list; sites.saved = JSON.stringify(list); opts.saved = JSON.stringify(o);
     renderSites(); setSitesMsg(`Saved ${list.length} sites and options — used on the next wine.js run`);
-  } catch (e) { setSitesMsg('Save failed: ' + e.message, 'dirty'); updateSitesBar(); }
+  } catch (e) { console.error(e); updateSitesBar(); setSitesMsg('Save failed: ' + e.message, 'dirty'); }
 });
 $('#exportSites').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify({ settings: readOpts(), sources: sites.list.map(clean).filter(s => s.url) }, null, 2)], { type: 'application/json' });
@@ -715,7 +721,7 @@ const fmtDate = (iso) => iso ? new Date(iso).toLocaleString() : '—';
 
 async function loadDebugList() {
   dbg.loadedOnce = true;
-  if (!db) { $('#dbgStatus').textContent = 'Firebase not configured — use "Load wine-debug.json…" (written next to wine.js on every run)'; return; }
+  if (!db) { dbg.loadedOnce = fbState !== 'connecting' ? true : false; $('#dbgStatus').textContent = fbState === 'connecting' ? 'Connecting to Firebase…' : `Firebase unavailable (${fbError}) — use "Load wine-debug.json…" (written next to wine.js on every run)`; return; }
   $('#dbgStatus').textContent = 'Loading…';
   try {
     const snap = await db.collection('wine_debug_index').orderBy('startedAt', 'desc').limit(30).get();
@@ -859,9 +865,60 @@ $('#file').addEventListener('change', async (e) => {
   status(`Loaded ${f.name}`);
 });
 
+/* ── boot: wait for the Firebase module below ── */
+window.wineFirebaseReady = (adapter) => {
+  db = adapter; fbState = 'ready';
+  status('Connected to Firebase');
+  loadSites();
+  loadRuns().catch(err => { console.error(err); status('Firebase error: ' + err.message); showEmpty(); });
+  if (location.hash === '#debug') loadDebugList();
+};
+window.wineFirebaseFailed = (msg) => {
+  fbState = 'failed'; fbError = msg;
+  console.error('Firebase:', msg);
+  status('Firebase unavailable: ' + msg);
+  loadSites(); showEmpty();
+  if (location.hash === '#debug') loadDebugList();
+};
 showTab(location.hash.slice(1));
-loadSites();
-loadRuns().catch(err => { console.error(err); status('Firebase error: ' + err.message); showEmpty(); });
+status('Connecting to Firebase…');
+</script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { getFirestore, collection, doc, getDoc, setDoc, getDocs, query, where, orderBy, limit }
+  from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+
+const cfg = window.WINE_FIREBASE_CONFIG;
+if (!cfg) {
+  window.wineFirebaseFailed('no Firebase config in the page');
+} else {
+  try {
+    const app = initializeApp(cfg, 'wine-page');
+    await signInAnonymously(getAuth(app));
+    const fs = getFirestore(app);
+    const base = `artifacts/${cfg.appId}/public/data`;
+    const wrap = (s) => ({ id: s.id, exists: s.exists(), data: () => s.data() });
+    const coll = (name) => {
+      const ref = collection(fs, `${base}/${name}`);
+      const qb = (cons) => ({
+        orderBy: (f, d) => qb([...cons, orderBy(f, d)]),
+        where: (f, o, v) => qb([...cons, where(f, o, v)]),
+        limit: (n) => qb([...cons, limit(n)]),
+        get: async () => { const ss = await getDocs(query(ref, ...cons)); return { size: ss.size, docs: ss.docs.map(wrap) }; },
+      });
+      return {
+        doc: (id) => ({ get: async () => wrap(await getDoc(doc(ref, id))), set: (v, o) => setDoc(doc(ref, id), v, o || {}) }),
+        ...qb([]),
+      };
+    };
+    console.log(`Firebase: ${cfg.projectId}, signed in anonymously, path ${base}/…`);
+    window.wineFirebaseReady({ collection: coll, basePath: base });
+  } catch (e) {
+    window.wineFirebaseFailed(e.code === 'auth/operation-not-allowed' ? 'anonymous sign-in is disabled for this project' : (e.message || String(e)));
+  }
+}
 </script>
 </body>
 </html>
