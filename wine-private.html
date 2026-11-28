@@ -296,6 +296,8 @@
       <button id="exportSites" title="For running wine.js without Firebase: put this file next to wine.js">Export wine-sources.json</button>
       <span class="spacer" style="flex:1"></span>
       <span id="sitesMsg" class="small muted"></span>
+      <span id="authInfo" class="small muted"></span>
+      <button id="authBtn">Sign in with Google</button>
       <button id="saveSites" class="primary">Save settings</button>
     </div>
   </section>
@@ -1004,14 +1006,32 @@ function renderSites() {
 }
 
 function setSitesMsg(t, cls = '') { const m = $('#sitesMsg'); m.textContent = t; m.className = 'small ' + (cls || 'muted'); }
+let googleEmail = null;          // set when signed in with Google; saving requires it
+function renderAuth() {
+  const a = db && db.auth;
+  $('#authBtn').hidden = !a;
+  $('#authBtn').textContent = googleEmail ? 'Sign out' : 'Sign in with Google';
+  $('#authInfo').textContent = googleEmail ? `Signed in as ${googleEmail}` : a ? 'Sign in with Google to save' : '';
+}
+$('#authBtn').addEventListener('click', async () => {
+  const a = db && db.auth; if (!a) return;
+  try {
+    $('#authBtn').disabled = true;
+    if (googleEmail) await a.signOut(); else await a.signIn();
+  } catch (e) {
+    if (!/popup-closed|cancelled-popup/.test(e.code || '')) setSitesMsg(location.protocol === 'file:' ? 'Google sign-in doesn\'t work on a page opened from disk: use the GitHub Pages link' : `Sign-in failed: ${e.code === 'auth/unauthorized-domain' ? `add ${location.hostname} under Firebase → Authentication → Settings → Authorized domains` : e.message}`, 'dirty');
+  } finally { $('#authBtn').disabled = false; }
+});
 function updateSitesBar() {
   const bad = sites.list.some((s, i) => !validUrl(s.url) || sites.list.findIndex(x => x.url.trim() === s.url.trim()) !== i);
   const dirty = isDirty();
-  $('#saveSites').disabled = !db || !dirty || bad || !!$('#emailNew').value.trim();
+  $('#saveSites').disabled = !db || !dirty || bad || !!$('#emailNew').value.trim() || (db.auth && !googleEmail);
+  renderAuth();
   $('#saveSites').title = !db ? `Not connected to Firebase${fbError ? ` (${fbError})` : ''} — use Export and put wine-sources.json next to wine.js` : bad ? 'Fix invalid or duplicate URLs first' : '';
   const pendingEmail = $('#emailNew').value.trim();
   if (bad) setSitesMsg('Fix the highlighted URL(s) before saving', 'dirty');
   else if (pendingEmail) setSitesMsg('Click "Add" (or press Enter) for the address you typed, or clear it', 'dirty');
+  else if (dirty && db && db.auth && !googleEmail) setSitesMsg('Unsaved changes — sign in with Google to save', 'dirty');
   else if (dirty) setSitesMsg(db ? 'Unsaved changes' : fbState === 'connecting' ? 'Unsaved changes — still connecting to Firebase…' : 'Unsaved changes — not connected to Firebase, use Export', 'dirty');
   else if (!db && fbState === 'failed') setSitesMsg(`Not connected to Firebase: ${fbError}`, 'dirty');
   else setSitesMsg(`${sites.list.filter(s => s.enabled).length} of ${sites.list.length} sites enabled · HasData: ${readOpts().hasdataMode}`);
@@ -1079,7 +1099,7 @@ $('#saveSites').addEventListener('click', async () => {
     await db.collection('wine_config').doc('settings').set({ ...o, updatedAt: now });
     sites.list = list; sites.saved = JSON.stringify(list); opts.saved = JSON.stringify(o);
     renderSites(); setSitesMsg(`Saved ${list.length} sites and options — used on the next wine.js run`);
-  } catch (e) { console.error(e); updateSitesBar(); setSitesMsg('Save failed: ' + e.message, 'dirty'); }
+  } catch (e) { console.error(e); updateSitesBar(); setSitesMsg(/permission/i.test(e.message) ? `Save failed: ${googleEmail} isn't allowed to change settings (Firestore rules)` : 'Save failed: ' + e.message, 'dirty'); }
 });
 $('#exportSites').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify({ settings: readOpts(), sources: sites.list.map(clean).filter(s => s.url) }, null, 2)], { type: 'application/json' });
@@ -1261,6 +1281,7 @@ document.querySelectorAll('#tbl th').forEach(th => th.addEventListener('click', 
 window.wineFirebaseReady = (adapter) => {
   db = adapter; fbState = 'ready';
   status('Connected to Firebase');
+  if (db.auth) db.auth.onChange((email) => { googleEmail = email; updateSitesBar(); });
   loadSites();
   loadRuns().catch(err => { console.error(err); status('Firebase error: ' + err.message); showEmpty(); });
   if (location.hash === '#debug') loadDebugList();
@@ -1280,7 +1301,7 @@ loadPublic();@/public */
 
 <!-- @private --><script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import { getAuth, signInAnonymously, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { getFirestore, collection, doc, getDoc, setDoc, getDocs, query, where, orderBy, limit }
   from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
@@ -1290,7 +1311,17 @@ if (!cfg) {
 } else {
   try {
     const app = initializeApp(cfg, 'wine-page');
-    await signInAnonymously(getAuth(app));
+    const auth = getAuth(app);
+    // reading needs any sign-in (anonymous is fine); saving settings needs a Google sign-in (enforced by the Firestore rules)
+    await auth.authStateReady();
+    if (!auth.currentUser) await signInAnonymously(auth);
+    const who = () => (auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser.email : null);
+    const authApi = {
+      email: who,
+      signIn: async () => { await signInWithPopup(auth, new GoogleAuthProvider()); },
+      signOut: async () => { await signOut(auth); await signInAnonymously(auth); },
+      onChange: (cb) => onAuthStateChanged(auth, () => cb(who())),
+    };
     const fs = getFirestore(app);
     const base = `artifacts/${cfg.appId}/public/data`;
     const wrap = (s) => ({ id: s.id, exists: s.exists(), data: () => s.data() });
@@ -1307,8 +1338,8 @@ if (!cfg) {
         ...qb([]),
       };
     };
-    console.log(`Firebase: ${cfg.projectId}, signed in anonymously, path ${base}/…`);
-    window.wineFirebaseReady({ collection: coll, basePath: base });
+    console.log(`Firebase: ${cfg.projectId}, signed in ${who() ? `as ${who()}` : 'anonymously'}, path ${base}/…`);
+    window.wineFirebaseReady({ collection: coll, basePath: base, auth: authApi });
   } catch (e) {
     window.wineFirebaseFailed(e.code === 'auth/operation-not-allowed' ? 'anonymous sign-in is disabled for this project' : (e.message || String(e)));
   }
