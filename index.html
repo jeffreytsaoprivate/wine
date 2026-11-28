@@ -43,6 +43,9 @@
   th.num, td.num { text-align: right; }
   th.sorted::after { content: " ▾"; } th.sorted.asc::after { content: " ▴"; }
   td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .frchip { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border: 1px solid #ead3dc; border-radius: 99px; background: #fff; cursor: pointer; white-space: nowrap; }
+  .frchip:hover { border-color: var(--wine); } .frchip b { color: var(--wine); }
+  .sub2 { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
   .tdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; border: 1px solid rgba(0,0,0,.15); }
   .crit { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #f3eef0; font-size: 11px; margin: 1px 3px 1px 0; white-space: nowrap; }
   .crit.tier1 { background: var(--wine-soft); color: var(--wine); font-weight: 600; }
@@ -135,8 +138,12 @@
         <option value="bestCal">best critic score (WS-calibrated)</option>
         <option value="bestRaw">best critic score</option>
       </select>
+      <span style="font-weight:400;font-size:13px;margin-left:6px">colour by <select id="colorBy">
+        <option value="wineType">wine type</option><option value="country">country</option><option value="grape">grape</option></select></span>
+      <label style="font-weight:400;font-size:13px;margin-left:6px" title="Wines that no cheaper wine beats on score"><input type="checkbox" id="showFrontier" checked> best-value frontier</label>
       <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
     <div class="chartwrap"><canvas id="chart"></canvas></div>
+    <div id="frontierList" class="small" style="margin-top:8px"></div>
     <div class="legend">
       <span id="shapeLegend"></span>
       <span id="lgNote">Dashed line = highlight threshold · log price scale</span>
@@ -151,6 +158,8 @@
       <select id="criticSel"><option value="">Any critic</option></select>
       <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
       <select id="typeSel"><option value="">All types</option></select>
+      <select id="countrySel"><option value="">All countries</option></select>
+      <select id="grapeSel"><option value="">All grapes</option></select>
       <label>Max $/btl <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
     </div>
     <div class="tablewrap">
@@ -362,6 +371,45 @@ function classifyWineType({ name = '', url = '', tags = [], productType = '' } =
 
 const TYPES = [['red', 'Red', '#8e1b3a'], ['white', 'White', '#e2c044'], ['rose', 'Rosé', '#ee7fa0'], ['sparkling', 'Sparkling', '#3d8fcc'],
   ['dessert', 'Dessert & fortified', '#7b4a12'], ['orange', 'Orange', '#f28c28'], ['sake', 'Sake', '#2f9e94'], ['spirits', 'Spirits & other drinks', '#5f5f86'], ['other', 'Unclassified', '#b8b0b3']];
+const COUNTRY_WORDS = [['Italy',/\bitaly\b|\bitalia\b/],['France',/\bfrance\b/],['Spain',/\bspain\b|\bespa[ñn]a\b/],['Portugal',/\bportugal\b/],['Germany',/\bgermany\b/],['Austria',/\baustria\b/],['Greece',/\bgreece\b/],['Argentina',/\bargentina\b/],['Chile',/\bchile\b/],['Australia',/\baustralia\b/],['New Zealand',/new zealand/],['South Africa',/south africa/],['USA',/\busa\b|\bunited states\b|,\s*(ca|or|wa|ny|va|tx|id|mi)\b|\bcalifornia\b|\boregon\b|\bwashington\b|\bnew york\b/],['Hungary',/hungary/],['Croatia',/croatia/],['Slovenia',/slovenia/],['Switzerland',/switzerland/],['Lebanon',/lebanon/],['Israel',/israel/],['Georgia',/republic of georgia|\bgeorgia\b(?!\s*usa)/],['Japan',/\bjapan\b/],['Uruguay',/uruguay/],['Canada',/\bcanada\b/],['England',/england|\buk\b/]];
+const APPELLATION = [['France',/bordeaux|m[ée]doc|pauillac|margaux|saint[- ]?julien|st\.? julien|saint[- ]?est[èe]phe|pessac|graves|saint[- ]?[ée]milion|pomerol|sauternes|burgundy|bourgogne|chablis|meursault|puligny|chassagne|gevrey|vosne|nuits|pommard|volnay|beaune|c[ôo]te d'or|m[âa]con|pouilly|beaujolais|morgon|fleurie|brouilly|rh[ôo]ne|ch[âa]teauneuf|gigondas|vacqueyras|hermitage|crozes|c[ôo]te[- ]r[ôo]tie|cornas|condrieu|sancerre|vouvray|chinon|bourgueil|saumur|muscadet|touraine|loire|alsace|champagne|languedoc|roussillon|provence|bandol|cahors|jura|savoie|corbi[èe]res|minervois|pays d'oc|ch[âa]teau |domaine /],
+ ['Italy',/barolo|barbaresco|langhe|piedmont|piemonte|brunello|montalcino|chianti|tuscany|toscana|bolgheri|montepulciano|valpolicella|amarone|soave|veneto|prosecco|friuli|alto adige|etna|sicilia|sicily|puglia|campania|taurasi|abruzzo|umbria|marche|lombardy|franciacorta|lambrusco|sardegna|sardinia|gavi|roero|dolcetto d|barbera d/],
+ ['Spain',/rioja|ribera del duero|priorat|rueda|r[ií]as baixas|toro\b|jumilla|navarra|pened[èe]s|cava\b|jerez|bierzo|montsant|la mancha|calatayud|campo de borja|valdeorras/],
+ ['Portugal',/douro|d[ãa]o\b|vinho verde|alentejo|port\b|porto|madeira|bairrada|lisboa/],
+ ['USA',/napa|sonoma|russian river|paso robles|santa barbara|santa rita|sta\.? rita|santa lucia|lodi|mendocino|anderson valley|howell mountain|stags leap|oakville|rutherford|st\.? helena|carneros|willamette|dundee hills|eola|columbia valley|walla walla|red mountain|finger lakes|central coast|north coast|monterey|edna valley|sierra foothills|alexander valley|dry creek|santa cruz|livermore|temecula|ballard canyon|happy canyon|colson canyon/],
+ ['Argentina',/mendoza|uco valley|lujan de cuyo|salta|patagonia|altamira/],['Chile',/maipo|colchagua|casablanca|aconcagua|maule|itata/],['Germany',/mosel|rheingau|pfalz|nahe|rheinhessen|baden|franken/],['Austria',/wachau|kamptal|kremstal|burgenland|weinviertel/],['Australia',/barossa|mclaren vale|margaret river|clare valley|eden valley|hunter valley|yarra/],['New Zealand',/marlborough|central otago|hawke'?s bay|martinborough/],['South Africa',/stellenbosch|swartland|western cape|franschhoek|paarl|constantia/],['Greece',/santorini|naoussa|nemea|peloponnese|crete/]];
+function countryOf(w) {
+  const t = `${w.name} ${(w.tags||[]).join(' ')}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for (const [c, re] of COUNTRY_WORDS) if (re.test(t)) return c;
+  for (const [c, re] of APPELLATION) if (re.test(t)) return c;
+  return null;
+}
+const GRAPES = ['Cabernet Sauvignon','Cabernet Franc','Merlot','Pinot Noir','Syrah','Shiraz','Malbec','Zinfandel','Grenache','Garnacha','Tempranillo','Sangiovese','Nebbiolo','Barbera','Petite Sirah','Petit Verdot','Mourvèdre','Carménère','Gamay','Touriga Nacional','Aglianico','Montepulciano','Primitivo','Nero d\'Avola','Chardonnay','Sauvignon Blanc','Riesling','Pinot Grigio','Pinot Gris','Chenin Blanc','Viognier','Albariño','Grüner Veltliner','Gewürztraminer','Vermentino','Sémillon','Moscato','Muscat','Torrontés','Glera','Pinot Blanc','Marsanne','Roussanne','Verdejo','Assyrtiko',
+  'Mencía','Monastrell','Dolcetto','Carignan','Cinsault','Grenache Blanc','Furmint','Blaufränkisch','Zweigelt','Pinotage','Tannat','Bobal','Godello',
+  'Cortese','Arneis','Fiano','Falanghina','Greco','Trebbiano','Lambrusco','Corvina','Teroldego','Lagrein','Sagrantino','Saperavi','Xinomavro',
+  'Agiorgitiko','Moschofilero','Melon de Bourgogne','Picpoul','Savagnin','Poulsard','Trousseau','Mondeuse','Jacquère','Ribolla Gialla','Friulano',
+  'Malvasia','Grechetto','Vernaccia','Pecorino','Verdicchio','Garganega','Kerner','Silvaner','Txakoli','Godello','Loureiro','Alvarinho','Baga',
+  'Castelão','Graciano','Mazuelo','Cariñena','Petit Manseng','Gros Manseng','Colombard','Roditis','Malagousia','Limniona','Kydonitsa',
+  'Plavac Mali','Pošip','Grenache Gris','Pinot Meunier','Ciliegiolo','Groppello','Favorita','Pigato','Nerello Mascalese','Carricante','Frappato',
+  'Negroamaro','Schioppettino','Refosco','Pelaverga','Freisa','Grignolino','Ruchè','Brachetto','Sumoll','Xarel-lo','Macabeo','Viura','Hondarrabi Zuri'];
+const APP_GRAPE = [['Aglianico',/taurasi|aglianico/],['Bordeaux blend',/bolgheri|super tuscan|sassicaia|ornellaia/],['Cortese',/\bgavi\b/],['Melon de Bourgogne',/muscadet/],
+ ['Monastrell',/jumilla|yecla/],['Mencía',/bierzo|ribeira sacra/],['Albariño',/r[ií]as baixas/],['Verdejo',/\brueda\b/],['Garganega',/\bsoave\b/],['Grüner Veltliner',/gr[üu]ner/],
+ ['Cabernet Franc',/chinon|bourgueil|saumur[- ]champigny/],['Pinot Noir',/sancerre rouge/],['Lambrusco',/lambrusco/],['Glera',/prosecco/],['Dolcetto',/dolcetto/],
+ ['Sangiovese',/morellino|montefalco rosso|carmignano/],['Corvina blend',/bardolino/],['Malbec',/cahors/],['Tannat',/madiran/],['Mourvèdre',/bandol rouge|\bbandol\b/],
+ ['Grenache',/priorat|montsant|campo de borja|calatayud|cannonau/],['Champagne blend',/cremant|\bbrut\b/],['Port blend',/\bport\b|porto|tawny/],['Sherry',/sherry|jerez|amontillado|oloroso|fino\b/],['Nebbiolo',/barolo|barbaresco|langhe nebbiolo|roero rosso|gattinara/],['Sangiovese',/brunello|chianti|vino nobile|rosso di montalcino|morellino/],['Chardonnay',/chablis|meursault|puligny|chassagne|m[âa]con|pouilly[- ]fuiss|bourgogne blanc|white burgundy/],['Pinot Noir',/gevrey|vosne|nuits|pommard|volnay|chambolle|bourgogne rouge|red burgundy/],['Sauvignon Blanc',/sancerre|pouilly[- ]fum|quincy|menetou/],['Chenin Blanc',/vouvray|savenni[èe]res|montlouis/],['Gamay',/beaujolais|morgon|fleurie|brouilly|moulin/],['Glera',/prosecco/],['Tempranillo',/rioja|ribera del duero/],['Bordeaux blend',/bordeaux|m[ée]doc|pauillac|margaux|saint[- ]?julien|st\.? julien|est[èe]phe|pessac|saint[- ]?[ée]milion|pomerol|meritage/],['Rhône blend',/ch[âa]teauneuf|c[ôo]tes? du rh[ôo]ne|gigondas|vacqueyras|gsm\b/],['Champagne blend',/champagne/],['Corvina blend',/valpolicella|amarone|ripasso/]];
+const deacc = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const GRAPE_KEYS = GRAPES.map((g) => [g, deacc(g)]).sort((a, b) => b[1].length - a[1].length); // longest first: "Cabernet Franc" before "Franc"
+function grapeOf(w) {
+  const tags = (w.tags || []).map(deacc), name = deacc(w.name);
+  for (const [g, k] of GRAPE_KEYS) if (tags.includes(k)) return g;
+  for (const [g, k] of GRAPE_KEYS) if (new RegExp(`(^|[^a-z])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`).test(name)) return g;
+  const t = `${name} ${tags.join(' ')}`;
+  for (const [g, re] of APP_GRAPE) if (re.test(t)) return g;
+  if (/\bblend\b|\bcuvee\b|\brosso\b|\brouge\b|\btinto\b|\bblanc\b|\bbianco\b|\bblanco\b|\bbranco\b|\bred\b|\bwhite\b|\brose\b/.test(t)) return 'Blend / unspecified';
+  return null;
+}
+
+
 const TYPE_NAME = Object.fromEntries(TYPES.map(([k, n]) => [k, n])), TYPE_COLOR = Object.fromEntries(TYPES.map(([k, , c]) => [k, c]));
 
 /* ── WS calibration: least-squares polynomial (degree ≤ 3) per critic, x = critic score, y = Wine Spectator score ── */
@@ -484,7 +532,15 @@ function setData(wines, summary) {
   state.calib = fitCalibration(state.wines);
   applyCalibration();
   state.summary = summary || {};
-  for (const w of state.wines) w.wineType = w.wineType || classifyWineType({ name: w.name, url: w.url, tags: w.tags, productType: w.productType });
+  for (const w of state.wines) {
+    w.wineType = w.wineType || classifyWineType({ name: w.name, url: w.url, tags: w.tags, productType: w.productType });
+    if (w.country === undefined) w.country = countryOf(w);
+    if (w.grape === undefined) w.grape = grapeOf(w);
+  }
+  const opts = (key, all) => `<option value="">${all}</option>` + Object.entries(state.wines.reduce((m, w) => { if (w[key]) m[w[key]] = (m[w[key]] || 0) + 1; return m; }, {}))
+    .sort((a, b) => b[1] - a[1]).map(([k, n]) => `<option value="${esc(k)}">${esc(k)} (${n})</option>`).join('');
+  $('#countrySel').innerHTML = opts('country', 'All countries');
+  $('#grapeSel').innerHTML = opts('grape', 'All grapes');
   $('#typeSel').innerHTML = '<option value="">All types</option>' + TYPES.filter(([k]) => state.wines.some(w => w.wineType === k))
     .map(([k, n]) => `<option value="${k}">${esc(n)} (${state.wines.filter(w => w.wineType === k).length})</option>`).join('');
   const rets = [...new Set(wines.map(w => w.retailer))].sort();
@@ -504,15 +560,17 @@ function showEmpty() {
 function filtered() {
   const q = $('#q').value.trim().toLowerCase();
   const r = $('#retailer').value, c = $('#criticSel').value;
-  const onlyS = $('#onlyScored').checked, ty = $('#typeSel').value;
+  const onlyS = $('#onlyScored').checked, ty = $('#typeSel').value, co = $('#countrySel').value, gr = $('#grapeSel').value;
   const maxP = Number($('#maxPrice').value) || Infinity;
   return state.wines.filter(w =>
     (!r || w.retailer === r) &&
     (!c || (w.criticScores || []).some(x => x.key === c)) &&
     (!onlyS || w.best != null) &&
     (!ty || w.wineType === ty) &&
+    (!co || w.country === co) &&
+    (!gr || w.grape === gr) &&
     (w.price <= maxP) &&
-    (!q || `${w.name} ${w.vintage} ${(w.tags || []).join(' ')} ${w.vendor || ''} ${w.criticSummary || ''} ${(w.criticScores || []).map(x => x.name).join(' ')}`.toLowerCase().includes(q)));
+    (!q || `${w.name} ${w.vintage} ${w.country || ''} ${w.grape || ''} ${(w.tags || []).join(' ')} ${w.vendor || ''} ${w.criticSummary || ''} ${(w.criticScores || []).map(x => x.name).join(' ')}`.toLowerCase().includes(q)));
 }
 
 /* ── chart ── */
@@ -526,26 +584,108 @@ function renderShapeLegend() {
   $('#shapeLegend').textContent = rets.map((r, i) => `${SHAPES[i % SHAPES.length][1]} ${r}`).join('   ');
 }
 
+/* ── best-value frontier: wines that no cheaper (or equal-price) wine beats on score; drawn from the visible points ── */
+function frontierOf(points, key) {
+  const pts = points.filter(p => p.w[key] != null).sort((a, b) => a.x - b.x || b.w[key] - a.w[key]);
+  const out = []; let best = -Infinity;
+  for (const p of pts) if (p.w[key] > best + 1e-9) { out.push(p); best = p.w[key]; }
+  // same wine listed several times (pack sizes / vintages): keep the first of identical name+score
+  return out.filter((p, i) => i === 0 || !(p.w.name === out[i - 1].w.name && p.w[key] === out[i - 1].w[key]));
+}
+const frontierPlugin = {
+  id: 'frontier',
+  afterDatasetsDraw(c) {
+    if (!$('#showFrontier').checked) return;
+    const key = state.y, X = c.scales.x, Y = c.scales.y, ctx = c.ctx, area = c.chartArea;
+    const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
+    const fr = frontierOf(visible, key);
+    if (!fr.length) return;
+    // stepped line: the best score you can get at each price
+    ctx.save();
+    ctx.strokeStyle = '#7a1f3d'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    fr.forEach((p, i) => {
+      const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
+      if (i === 0) ctx.moveTo(px, py); else { ctx.lineTo(px, Y.getPixelForValue(fr[i - 1].y)); ctx.lineTo(px, py); }
+    });
+    ctx.lineTo(area.right, Y.getPixelForValue(fr[fr.length - 1].y));
+    ctx.stroke(); ctx.setLineDash([]);
+    // callouts, placed above-left of each point and nudged so boxes don't overlap
+    ctx.font = '600 11px system-ui, sans-serif';
+    const placed = [];
+    const overlaps = (r) => placed.some(q => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y);
+    for (const p of fr.slice().reverse()) {                       // most expensive (top-right) first
+      const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
+      const nm = p.w.name.replace(/\s+(Tuscany|Piedmont|Napa Valley|Burgundy|Bordeaux|Rh[ôo]ne)[^,]*,.*$/i, '').replace(/,\s*[^,]+$/, '');
+      const line1 = nm.length > 30 ? nm.slice(0, 29) + '…' : nm;
+      const line2 = `${fmt$(p.x)} · ${p.w[key]} pts${p.w.vintage ? ` · ${p.w.vintage}` : ''}`;
+      ctx.font = '600 11px system-ui, sans-serif'; const w1 = ctx.measureText(line1).width;
+      ctx.font = '11px system-ui, sans-serif'; const w2 = ctx.measureText(line2).width;
+      const w = Math.max(w1, w2) + 12, h = 32;
+      const cands = [];
+      for (const dy of [-h - 10, 10, -h - 42, 42, -h - 74, 74, -h - 106, 106, -h - 138, 138])
+        for (const dx of [-w - 10, 10, -w / 2, -w - 60, 60]) cands.push([dx, dy]);
+      let r = null;
+      for (const [dx, dy] of cands) {
+        const t = { x: Math.max(area.left + 2, Math.min(area.right - w - 2, px + dx)), y: Math.max(area.top + 2, Math.min(area.bottom - h - 2, py + dy)), w, h };
+        if (!overlaps(t)) { r = t; break; }
+      }
+      if (!r) continue;                                            // no room: skip the label (the point is still on the line)
+      placed.push(r);
+      ctx.strokeStyle = 'rgba(122,31,61,.55)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(Math.max(r.x, Math.min(px, r.x + r.w)), py < r.y ? r.y : r.y + r.h); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.strokeStyle = '#d9c3cb';
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(r.x, r.y, r.w, r.h, 5) : ctx.rect(r.x, r.y, r.w, r.h); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#231a1d'; ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(line1, r.x + 6, r.y + 13);
+      ctx.fillStyle = '#75686c'; ctx.font = '11px system-ui, sans-serif'; ctx.fillText(line2, r.x + 6, r.y + 26);
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.strokeStyle = '#7a1f3d'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.restore();
+  }
+};
+
+function renderFrontierList() {
+  const el = $('#frontierList');
+  if (!$('#showFrontier').checked || !chart) { el.innerHTML = ''; return; }
+  const visible = chart.data.datasets.flatMap((d, i) => (chart.isDatasetVisible(i) ? d.data : []));
+  const fr = frontierOf(visible, state.y);
+  el.innerHTML = fr.length ? `<b style="color:var(--wine)">Best value at each price</b> <span class="muted">(no cheaper wine scores higher):</span><br>` + fr.map((p, i) =>
+    `<span class="frchip" data-i="${i}" title="${esc(p.w.name)} — ${esc([p.w.grape, p.w.country].filter(Boolean).join(', '))}">${fmt$(p.x)} · <b>${p.w[state.y]}</b> · ${esc(p.w.name.replace(/,\s*[^,]+$/, '').slice(0, 42))}${p.w.vintage && !p.w.name.includes(p.w.vintage) ? ` ${esc(p.w.vintage)}` : ''}</span>`).join('') : '';
+  el.querySelectorAll('.frchip').forEach(ch => ch.onclick = () => { state.highlight = fr[+ch.dataset.i].w; renderTable(filtered(), true); renderChart(filtered()); });
+}
+
 const Y_LABEL = { avgCal: 'Average critic score, WS-calibrated (points)', avgRaw: 'Average critic score (points)', bestCal: 'Best critic score, WS-calibrated (points)', bestRaw: 'Best critic score (points)' };
 function renderChart(list) {
   renderShapeLegend();
   const key = state.y;
-  $('#lgNote').textContent = 'Colour = wine type (click a type in the chart legend to hide/show it) · log price scale · wines on the same whole-point score are spread slightly so they don’t overlap';
+  $('#lgNote').textContent = 'Click a group in the chart legend to hide/show it · dashed line = best-value frontier (no cheaper wine scores higher) · log price scale · wines on the same whole-point score are spread slightly so they don’t overlap';
   // small deterministic jitter so many wines at the same integer score stay visible
   const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((h % 100) / 100 - 0.5) * 0.5; };
   const pts = list.filter(w => w[key] != null).map(w => ({ x: w.price, y: w[key] + (Number.isInteger(w[key]) ? jit(w) : 0), w }));
   const css = getComputedStyle(document.documentElement);
   const good = css.getPropertyValue('--good').trim(), other = css.getPropertyValue('--other').trim(), wine = css.getPropertyValue('--wine').trim();
+  // groups for colouring: wine type uses its fixed palette; country / grape use the 8 largest groups + "Other"
+  const by = $('#colorBy').value;
+  const PAL = ['#4269d0', '#efb118', '#ff725c', '#6cc5b0', '#3ca951', '#ff8ab7', '#a463f2', '#9c6b4e'];
+  let groups;
+  if (by === 'wineType') groups = TYPES.filter(([k]) => pts.some(p => p.w.wineType === k)).map(([k, n, c]) => ({ name: n, color: c, test: (w) => w.wineType === k, white: k === 'white' }));
+  else {
+    const counts = {}; for (const p of pts) { const v = p.w[by] || null; if (v) counts[v] = (counts[v] || 0) + 1; }
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, PAL.length).map(([k]) => k);
+    groups = top.map((k, i) => ({ name: k, color: PAL[i], test: (w) => w[by] === k }));
+    groups.push({ name: 'Other', color: '#b8b0b3', test: (w) => w[by] && !top.includes(w[by]) });
+    groups.push({ name: by === 'grape' ? 'Unknown grape' : 'Unknown country', color: '#dcd6d8', test: (w) => !w[by] });
+  }
   const data = {
-    datasets: TYPES.filter(([k]) => pts.some(p => p.w.wineType === k)).map(([k, n, c]) => {
-      const tp = pts.filter(p => p.w.wineType === k);
+    datasets: groups.map(g => ({ ...g, pts: pts.filter(p => g.test(p.w)) })).filter(g => g.pts.length).map(g => {
+      const tp = g.pts;
       return {
-        label: `${n} (${tp.length})`, data: tp,
+        label: `${g.name} (${tp.length})`, data: tp,
         pointStyle: tp.map(p => retailerStyle(p.w.retailer)),
         pointRadius: tp.map(p => p.w === state.highlight ? 9 : 5),
         pointHoverRadius: 9,
-        backgroundColor: c + (k === 'white' ? 'e6' : 'c8'),
-        borderColor: tp.map(p => p.w === state.highlight ? '#111' : k === 'white' ? '#a88620' : c),
+        backgroundColor: g.color + (g.white ? 'e6' : 'c8'),
+        borderColor: tp.map(p => p.w === state.highlight ? '#111' : g.white ? '#a88620' : g.color),
         borderWidth: tp.map(p => p.w === state.highlight ? 3 : 1),
       };
     })
@@ -559,7 +699,8 @@ function renderChart(list) {
       y: { title: { display: true, text: Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } }
     },
     plugins: {
-      legend: { display: true, position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14 } },
+      legend: { display: true, position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14 },
+        onClick: (e, item, legend) => { const c = legend.chart; c.setDatasetVisibility(item.datasetIndex, !c.isDatasetVisible(item.datasetIndex)); c.update(); renderFrontierList(); } },
       tooltip: { callbacks: {
         title: (items) => items.map(i => `${i.raw.w.name} ${i.raw.w.vintage || ''}`),
         label: (i) => {
@@ -573,7 +714,8 @@ function renderChart(list) {
     onClick: (e, els) => { if (els.length) { state.highlight = chart.data.datasets[els[0].datasetIndex].data[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
   };
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
-  else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts });
+  else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts, plugins: [frontierPlugin] });
+  renderFrontierList();
   $('#chart').ondblclick = () => { if (state.highlight?.url) window.open(state.highlight.url, '_blank'); };
 }
 
@@ -601,7 +743,8 @@ function renderTable(list, scrollToHl) {
     return `<tr class="${cls}" ${w === state.highlight ? 'id="hlrow"' : ''}>
       <td><span class="tdot" style="background:${TYPE_COLOR[w.wineType] || '#ccc'}" title="${esc(TYPE_NAME[w.wineType] || '')}"></span><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
         ${w.sizeMl && w.sizeMl !== 750 ? `<span class="muted small">(${w.sizeMl}ml)</span>` : ''}
-        ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}</td>
+        ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}
+        ${w.grape || w.country ? `<span class="sub2">${esc([w.grape, w.country].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td>${esc(w.vintage || '')}</td>
       <td>${esc(w.retailer)}</td>
       <td class="num">${fmt$(w.price)}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
@@ -1031,7 +1174,9 @@ $('#dbgFile').addEventListener('change', async (e) => {
 });
 
 /* ── events ── */
-['#q', '#retailer', '#criticSel', '#typeSel', '#onlyScored', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
+['#q', '#retailer', '#criticSel', '#typeSel', '#countrySel', '#grapeSel', '#onlyScored', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
+$('#colorBy').addEventListener('change', () => renderChart(filtered()));
+$('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); renderFrontierList(); });
 $('#yAxis').addEventListener('change', (e) => { state.y = e.target.value; renderChart(filtered()); });
 $('#scoreMode').addEventListener('change', (e) => { state.mode = e.target.value; applyCalibration(); renderAll(); });
 $('#calSel').addEventListener('change', drawCalChart);
