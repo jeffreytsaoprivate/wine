@@ -58,6 +58,7 @@
   .failmsg b { font-weight: 600; } .failmsg a { color: #7d1c14; } .failmsg .muted { color: #a5574f; }
   .crit .cal { color: var(--muted); font-weight: 400; margin-left: 3px; }
   .crit .cal b { color: var(--ink); }
+  .alt b.cur { color: var(--ink, #222); font-weight: 700; }
   .alt { display: block; font-size: 11px; color: var(--muted); font-weight: 400; white-space: nowrap; line-height: 1.35; }
   #calTbl td, #calTbl th { padding: 5px 8px; }
   .calwrap { position: relative; height: 340px; width: 100%; min-width: 0; }
@@ -118,7 +119,6 @@
     <a href="#settings" data-tab="settings">Settings <span class="dot" id="settingsDot" hidden></span></a>
     <a href="#debug" data-tab="debug">Debug</a>
   </nav>
-  <span class="sub results-only" id="subtitle">—</span>
   <span class="spacer"></span>
   <label class="muted small results-only">Run <select id="runSel"></select></label>
   <label class="muted small results-only" title="How each wine's score is worked out for the table, sorting, filters and highlight">Score <select id="scoreMode">
@@ -127,7 +127,6 @@
       <option value="bestCal">Best critic (WS calibrated)</option>
       <option value="bestRaw">Best critic</option>
     </select></label>
-  <label class="btn small results-only">Load JSON…<input id="file" type="file" accept=".json" hidden></label>
   <span id="status"></span>
 </header>
 
@@ -135,12 +134,7 @@
   <div id="failMsgs"></div>
 
   <section class="panel">
-    <h2>Price per bottle vs. <select id="yAxis" style="font-weight:600">
-        <option value="avgCal" selected>average critic score (WS-calibrated)</option>
-        <option value="avgRaw">average critic score</option>
-        <option value="bestCal">best critic score (WS-calibrated)</option>
-        <option value="bestRaw">best critic score</option>
-      </select>
+    <h2>Price per bottle vs. score <span class="hint" id="yHint"></span>
       <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
     <div class="controls" style="margin:-2px 0 6px">
       <label>Color by <select id="colorBy">
@@ -167,7 +161,7 @@
       <select id="grapeSel"><option value="">All grapes</option></select>
       <label>Max $/btl <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
       <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
-      <label title="Wines on the chart's best-value frontier (no cheaper wine scores higher)"><input type="checkbox" id="onlyFrontier"> Best-value frontier only</label>
+      <label title="Wines on the chart's best-value frontier (no cheaper wine scores higher)"><input type="checkbox" id="onlyFrontier" checked> Best-value frontier only</label>
     </div>
     <div class="tablewrap">
       <table id="tbl">
@@ -280,6 +274,14 @@
           Outside the range of scores seen in the pairs, the curve is continued in a straight line, and calibrated scores are kept between 80 and 100.
           Scores are whole points, so with small samples the curve can be noisy. Check the pair count before trusting a fit.</div>
       </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Load results from a file <span class="hint">view a run without Firebase</span></h2>
+    <div class="controls" style="margin:0">
+      <label class="btn">Load results JSON…<input id="file" type="file" accept=".json" hidden></label>
+      <span class="small muted">Opens a <code>wine-results.json</code> written by wine.js (it saves one next to itself on every run) in the Results tab, in place of the run picked from Firebase. Use it if Firebase is unavailable, or to look at a run that wasn't saved.</span>
     </div>
   </section>
 
@@ -502,7 +504,7 @@ function applyCalibration() {
 
 /* ── loading ── */
 async function loadRuns() {
-  if (!db) { status(fbState === 'connecting' ? 'Connecting to Firebase…' : `Firebase unavailable (${fbError}) — use "Load JSON…" with wine-results.json`); showEmpty(); return; }
+  if (!db) { status(fbState === 'connecting' ? 'Connecting to Firebase…' : `Firebase unavailable (${fbError}) — use Settings → "Load results JSON…" with wine-results.json`); showEmpty(); return; }
   status('Loading runs…');
   const snap = await db.collection(COL_RUNS).orderBy('runDate', 'desc').limit(60).get();
   const runs = snap.docs.map(d => d.data());
@@ -516,7 +518,10 @@ async function loadRun(runDate, summary) {
   if (!summary) summary = (await db.collection(COL_RUNS).doc(runDate).get()).data();
   const snap = await db.collection(COL_DEALS).where('runDate', '==', runDate).get();
   setData(snap.docs.map(d => d.data()), summary);
-  status(`Loaded ${snap.size} wines from Firebase`);
+  status(`Loaded ${state.wines.length} wines from Firebase`);
+  // older runs counted a wine once per collection it was listed in; show the number actually loaded
+  const opt = [...$('#runSel').options].find(o => o.value === runDate);
+  if (opt) opt.textContent = opt.textContent.replace(/· [\d?]+ wines/, `· ${state.wines.length} wines`);
 }
 
 function setData(wines, summary) {
@@ -530,6 +535,9 @@ function setData(wines, summary) {
     if (c.key === 'GP' && !/\bpe[ñn][ií]n\b/i.test(raw)) return false;     // "openin(g)" matched as Peñín
     return true;
   };
+  // same wine listed in several collections (older runs and JSON files) → keep one
+  const seenW = new Set();
+  wines = wines.filter(w => { const k = `${w.retailer}|${w.url || `${w.name}|${w.vintage}|${w.sizeMl}`}`; if (seenW.has(k)) return false; seenW.add(k); return true; });
   state.wines = wines.map(w => ({ ...w, criticScores: (w.criticScores || []).filter(realScore).map(c => ({ ...c })) }))
     .map(w => ({ ...w, criticRank: critRank(w) }));
   state.calib = fitCalibration(state.wines);
@@ -550,7 +558,6 @@ function setData(wines, summary) {
   $('#retailer').innerHTML = '<option value="">All retailers</option>' + rets.map(r => `<option>${esc(r)}</option>`).join('');
   const crits = [...new Set(wines.flatMap(w => (w.criticScores || []).map(c => c.key)))].sort((a, b) => CRITIC_ORDER.indexOf(a) - CRITIC_ORDER.indexOf(b));
   $('#criticSel').innerHTML = '<option value="">Any critic</option>' + crits.map(k => `<option value="${esc(k)}">${esc(CRITIC_NAMES[k] || k)} (${wines.filter(w => (w.criticScores || []).some(c => c.key === k)).length})</option>`).join('');
-  $('#subtitle').textContent = summary?.runDate ? `run of ${summary.runDate}` : '';
   renderAll();
 }
 
@@ -671,6 +678,7 @@ function updateFrontierSet() {
   for (const p of frontierOf(visible, state.y)) state.frontier.add(p.w);
 }
 
+const Y_HINT = { avgCal: 'average critic score, WS-calibrated', avgRaw: 'average critic score', bestCal: 'best critic score, WS-calibrated', bestRaw: 'best critic score' };
 const Y_LABEL = { avgCal: 'Average critic score, WS-calibrated (points)', avgRaw: 'Average critic score (points)', bestCal: 'Best critic score, WS-calibrated (points)', bestRaw: 'Best critic score (points)' };
 function renderChart(list) {
   const key = state.y;
@@ -762,7 +770,7 @@ function renderTable(list, scrollToHl) {
       <td>${esc(w.vintage || '')}</td>
       <td>${esc(w.retailer)}</td>
       <td class="num">${fmt$(w.price)}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
-      <td class="num">${w.best != null ? `<span class="score">${w.best}</span><span class="alt" title="raw score → Wine Spectator-calibrated score">best ${w.bestRaw} → ${w.bestCal ?? '—'}<br>avg ${w.avgRaw} → ${w.avgCal ?? '—'}</span>` : '<span class="muted">—</span>'}</td>
+      <td class="num">${w.best != null ? `<span class="score">${w.best}</span><span class="alt" title="raw score → Wine Spectator-calibrated score">best ${scoreBit(w, 'bestRaw')} → ${scoreBit(w, 'bestCal')}<br>avg ${scoreBit(w, 'avgRaw')} → ${scoreBit(w, 'avgCal')}</span>` : '<span class="muted">—</span>'}</td>
       <td>${crit || '<span class="muted small">none published</span>'}</td>
     </tr>`;
   }).join('') || `<tr><td colspan="6" class="empty">No wines match these filters.</td></tr>`;
@@ -841,7 +849,8 @@ function drawCalChart() {
   else calChart = new Chart($('#calChart'), { data, options: opts });
 }
 
-function renderAll() { const l = filtered(); renderFailMsgs(); renderChart(l); renderTable(l); renderCalibration(); renderFails(); renderSites(); }
+function scoreBit(w, k) { const v = w[k] ?? '—'; return k === state.mode ? `<b class="cur">${v}</b>` : v; }
+function renderAll() { const l = filtered(); $('#yHint').textContent = `score = ${Y_HINT[state.mode]} (set by Score at the top)`; renderFailMsgs(); renderChart(l); renderTable(l); renderCalibration(); renderFails(); renderSites(); }
 
 /* ── search sites editor ── */
 const DEFAULT_SOURCES = [
@@ -1195,8 +1204,7 @@ $('#colorBy').addEventListener('change', () => renderChart(filtered()));
 $('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); });
 $('#shapeBy').addEventListener('change', () => renderChart(filtered()));
 $('#onlyFrontier').addEventListener('change', () => renderTable(filtered()));
-$('#yAxis').addEventListener('change', (e) => { state.y = e.target.value; renderChart(filtered()); });
-$('#scoreMode').addEventListener('change', (e) => { state.mode = e.target.value; applyCalibration(); renderAll(); });
+$('#scoreMode').addEventListener('change', (e) => { state.mode = state.y = e.target.value; applyCalibration(); renderAll(); });
 $('#calSel').addEventListener('change', drawCalChart);
 $('#runSel').addEventListener('change', (e) => loadRun(e.target.value).catch(err => status(err.message)));
 document.querySelectorAll('#tbl th').forEach(th => th.addEventListener('click', () => {
@@ -1208,7 +1216,9 @@ $('#file').addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   const j = JSON.parse(await f.text());
   setData(j.wines || j, j.summary);
-  status(`Loaded ${f.name}`);
+  status(`Loaded ${state.wines.length} wines from ${f.name}`);
+  e.target.value = '';
+  location.hash = '#results';
 });
 
 /* ── boot: wait for the Firebase module below ── */
