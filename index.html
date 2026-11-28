@@ -87,7 +87,13 @@
   nav.tabs a:hover { color: var(--wine); }
   nav.tabs a.active { background: var(--wine-soft); color: var(--wine); border-color: #ead3dc; }
   nav.tabs a .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); margin-left: 5px; vertical-align: 2px; }
-  .tab[hidden], .results-only[hidden], nav.tabs a .dot[hidden] { display: none !important; }
+  .tab[hidden], .results-only[hidden], nav.tabs a .dot[hidden], .gear .dot[hidden] { display: none !important; }
+  h1 a.home { color: inherit; text-decoration: none; }
+  .gear { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-left: 6px;
+          border-radius: 50%; font-size: 22px; line-height: 1; color: var(--muted); text-decoration: none; border: 1px solid transparent; }
+  .gear:hover { color: var(--wine); background: var(--wine-soft); }
+  .gear.active { color: var(--wine); background: var(--wine-soft); border-color: #ead3dc; }
+  .gear .dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
   .form { display: grid; grid-template-columns: 220px 1fr; gap: 14px 18px; align-items: start; max-width: 980px; }
   .form > label { font-weight: 600; padding-top: 6px; }
   .form .help { color: var(--muted); font-size: 12px; margin-top: 4px; }
@@ -118,7 +124,6 @@
 <body>
 <header>
   <h1>🍷 Wine Scores</h1>
-  
   <span class="spacer"></span>
   <span class="muted small" id="runInfo"></span>
   <label class="muted small results-only" title="How each wine's score is worked out for the table, sorting, filters and highlight">Score <select id="scoreMode">
@@ -128,6 +133,7 @@
       <option value="bestRaw">Best critic</option>
     </select></label>
   <span id="status"></span>
+  
 </header>
 
 <main class="tab" id="tab-results">
@@ -185,7 +191,6 @@
 
 
 
-
 <script>
 
 
@@ -194,7 +199,7 @@ const fmt$ = (n) => n == null ? '—' : '$' + Number(n).toLocaleString(undefined
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const status = (t) => $('#status').textContent = t;
 
-const state = { frontier: new Set(), wines: [], summary: null, sortK: 'best', sortAsc: false, thr: 93, highlight: null, y: 'avgCal', mode: 'avgCal', calib: {} };
+const state = { frontier: new Set(), wines: [], summary: null, sortK: 'best', sortAsc: false, thr: 93, highlight: null, y: 'avgCal', mode: 'avgCal', calib: {}, logX: true };
 let chart;
 
 // Most respected first (same order wine.js uses): Vinous, Wine Advocate, Wine Spectator, Jancis Robinson, …
@@ -463,6 +468,7 @@ function renderShapeLegend() {
 }
 
 /* ── best-value frontier: wines that no cheaper (or equal-price) wine beats on score; drawn from the visible points ── */
+const onPriceAxis = (e) => { const X = chart && chart.scales.x; return !!X && e.y >= X.top && e.y <= X.bottom && e.x >= X.left && e.x <= X.right; };
 function frontierOf(points, key) {
   const pts = points.filter(p => p.w[key] != null).sort((a, b) => a.x - b.x || b.w[key] - a.w[key]);
   const out = []; let best = -Infinity;
@@ -470,8 +476,41 @@ function frontierOf(points, key) {
   // same wine listed several times (pack sizes / vintages): keep the first of identical name+score
   return out.filter((p, i) => i === 0 || !(p.w.name === out[i - 1].w.name && p.w[key] === out[i - 1].w[key]));
 }
+/** Smooth curve through points with increasing x that never overshoots (monotone cubic, Fritsch–Carlson). */
+function monotoneCurve(ctx, P) {
+  const n = P.length;
+  ctx.moveTo(P[0].x, P[0].y);
+  if (n === 1) return;
+  const dx = [], m = [], t = new Array(n);
+  for (let i = 0; i < n - 1; i++) { dx[i] = P[i + 1].x - P[i].x; m[i] = dx[i] ? (P[i + 1].y - P[i].y) / dx[i] : 0; }
+  t[0] = m[0]; t[n - 1] = m[n - 2];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (!m[i]) { t[i] = t[i + 1] = 0; continue; }
+    const a = t[i] / m[i], b = t[i + 1] / m[i], h = a * a + b * b;
+    if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    ctx.bezierCurveTo(P[i].x + h, P[i].y + t[i] * h, P[i + 1].x - h, P[i + 1].y - t[i + 1] * h, P[i + 1].x, P[i + 1].y);
+  }
+}
 const frontierPlugin = {
   id: 'frontier',
+  // thick grey curve through the best-value wines, drawn behind the dots
+  beforeDatasetsDraw(c) {
+    if (!$('#showFrontier').checked) return;
+    const X = c.scales.x, Y = c.scales.y, ctx = c.ctx, area = c.chartArea;
+    const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
+    const pts = frontierOf(visible, state.y).map(p => ({ x: X.getPixelForValue(p.x), y: Y.getPixelForValue(p.y) }));
+    if (pts.length < 2) return;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(area.left, area.top, area.right - area.left, area.bottom - area.top); ctx.clip();
+    ctx.beginPath(); monotoneCurve(ctx, pts);
+    ctx.strokeStyle = 'rgba(110, 110, 110, 0.28)'; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+  },
   afterDatasetsDraw(c) {
     if (!$('#showFrontier').checked) return;
     const key = state.y, X = c.scales.x, Y = c.scales.y, ctx = c.ctx, area = c.chartArea;
@@ -535,7 +574,7 @@ const Y_HINT = { avgCal: 'average critic score, WS-calibrated', avgRaw: 'average
 const Y_LABEL = { avgCal: 'Average critic score, WS-calibrated (points)', avgRaw: 'Average critic score (points)', bestCal: 'Best critic score, WS-calibrated (points)', bestRaw: 'Best critic score (points)' };
 function renderChart(list) {
   const key = state.y;
-  $('#lgNote').textContent = 'Click a color in the chart legend to hide/show it · dashed line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale';
+  $('#lgNote').textContent = 'Click a color in the chart legend to hide/show it · grey curve and dashed line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale';
   // small deterministic jitter so many wines at the same integer score stay visible
   const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((h % 100) / 100 - 0.5) * 0.5; };
   const pts = list.filter(w => w[key] != null).map(w => ({ x: w.price, y: w[key] + (Number.isInteger(w[key]) ? jit(w) : 0), w }));
@@ -567,9 +606,13 @@ function renderChart(list) {
   const opts = {
     responsive: true, maintainAspectRatio: false, animation: false,
     scales: {
-      x: { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log scale)' },
-           min: pts.length ? Math.min(...pts.map(p => p.x)) / 1.08 : undefined, max: pts.length ? Math.max(...pts.map(p => p.x)) * 1.08 : undefined,
-           ticks: { autoSkip: true, maxRotation: 0, callback: (v) => [5,10,15,20,30,50,75,100,150,200,300,500,1000,2000,5000].includes(Math.round(v)) ? '$' + Math.round(v) : '' }, grid: { color: '#f1eaec' } },
+      x: state.logX
+        ? { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log scale · click to switch to linear)' },
+            min: pts.length ? Math.min(...pts.map(p => p.x)) / 1.08 : undefined, max: pts.length ? Math.max(...pts.map(p => p.x)) * 1.08 : undefined,
+            ticks: { autoSkip: true, maxRotation: 0, callback: (v) => [5,10,15,20,30,50,75,100,150,200,300,500,1000,2000,5000].includes(Math.round(v)) ? '$' + Math.round(v) : '' }, grid: { color: '#f1eaec' } }
+        : { type: 'linear', title: { display: true, text: 'Price per bottle (USD, linear scale · click to switch to log)' },
+            min: 0, max: pts.length ? (() => { const m = Math.max(...pts.map(p => p.x)) * 1.03, step = m > 400 ? 100 : m > 150 ? 50 : 25; return Math.ceil(m / step) * step; })() : undefined,
+            ticks: { maxRotation: 0, callback: (v) => '$' + Math.round(v) }, grid: { color: '#f1eaec' } },
       y: { title: { display: true, text: Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } }
     },
     plugins: {
@@ -584,11 +627,18 @@ function renderChart(list) {
                   w.bestRaw != null ? `Best ${w.bestRaw} (WS-cal ${w.bestCal ?? '—'}) · average ${w.avgRaw} (WS-cal ${w.avgCal ?? '—'})` : ''].filter(Boolean);
         } } }
     },
-    onClick: (e, els) => { if (els.length) { state.highlight = chart.data.datasets[els[0].datasetIndex].data[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
+    onClick: (e, els) => {
+      if (onPriceAxis(e)) return;                       // handled by the canvas listener below
+      if (els.length) { state.highlight = chart.data.datasets[els[0].datasetIndex].data[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
   };
+  $('#lgNote').textContent = $('#lgNote').textContent.replace(/ · (log|linear) price scale.*$/, ` · ${state.logX ? 'log' : 'linear'} price scale (click the price axis to switch)`);
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
   else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts, plugins: [frontierPlugin] });
   updateFrontierSet();
+  // click the price axis: log ⇄ linear (Chart.js only reports clicks inside the plot area, so listen on the canvas)
+  const cv = $('#chart'), at = (ev) => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  cv.onmousemove = (ev) => { cv.style.cursor = onPriceAxis(at(ev)) ? 'pointer' : ''; };
+  cv.onclick = (ev) => { if (onPriceAxis(at(ev))) { state.logX = !state.logX; renderChart(filtered()); } };
   $('#chart').ondblclick = () => { if (state.highlight?.url) window.open(state.highlight.url, '_blank'); };
 }
 
