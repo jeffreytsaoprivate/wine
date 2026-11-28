@@ -43,6 +43,9 @@
   th.num, td.num { text-align: right; }
   th.sorted::after { content: " ▾"; } th.sorted.asc::after { content: " ▴"; }
   td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.frontier td { background: #fbeef2; }
+  tr.frontier td:first-child { box-shadow: inset 3px 0 0 var(--wine); }
+  .frtag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--wine); color: #fff; font-size: 10px; font-weight: 600; vertical-align: 1px; }
   .frchip { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border: 1px solid #ead3dc; border-radius: 99px; background: #fff; cursor: pointer; white-space: nowrap; }
   .frchip:hover { border-color: var(--wine); } .frchip b { color: var(--wine); }
   .sub2 { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
@@ -55,7 +58,7 @@
   .failmsg b { font-weight: 600; } .failmsg a { color: #7d1c14; } .failmsg .muted { color: #a5574f; }
   .crit .cal { color: var(--muted); font-weight: 400; margin-left: 3px; }
   .crit .cal b { color: var(--ink); }
-  .alt { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+  .alt { display: block; font-size: 11px; color: var(--muted); font-weight: 400; white-space: nowrap; line-height: 1.35; }
   #calTbl td, #calTbl th { padding: 5px 8px; }
   .calwrap { position: relative; height: 340px; width: 100%; min-width: 0; }
   tr.hl td { outline: 2px solid var(--wine); outline-offset: -2px; }
@@ -138,15 +141,18 @@
         <option value="bestCal">best critic score (WS-calibrated)</option>
         <option value="bestRaw">best critic score</option>
       </select>
-      <span style="font-weight:400;font-size:13px;margin-left:6px">colour by <select id="colorBy">
-        <option value="wineType">wine type</option><option value="country">country</option><option value="grape">grape</option></select></span>
-      <label style="font-weight:400;font-size:13px;margin-left:6px" title="Wines that no cheaper wine beats on score"><input type="checkbox" id="showFrontier" checked> best-value frontier</label>
       <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
+    <div class="controls" style="margin:-2px 0 6px">
+      <label>Color by <select id="colorBy">
+        <option value="wineType" selected>wine type</option><option value="country">country</option><option value="grape">grape</option><option value="vintage">vintage</option><option value="retailer">shop</option></select></label>
+      <label>Shape by <select id="shapeBy">
+        <option value="country" selected>country</option><option value="retailer">shop</option><option value="wineType">wine type</option><option value="grape">grape</option><option value="vintage">vintage</option></select></label>
+      <label title="Wines that no cheaper wine beats on score"><input type="checkbox" id="showFrontier" checked> Best-value frontier</label>
+    </div>
     <div class="chartwrap"><canvas id="chart"></canvas></div>
-    <div id="frontierList" class="small" style="margin-top:8px"></div>
     <div class="legend">
       <span id="shapeLegend"></span>
-      <span id="lgNote">Dashed line = highlight threshold · log price scale</span>
+      <span id="lgNote"></span>
     </div>
   </section>
 
@@ -157,6 +163,7 @@
       <select id="retailer"><option value="">All retailers</option></select>
       <select id="criticSel"><option value="">Any critic</option></select>
       <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
+      <label title="Wines on the chart's best-value frontier (no cheaper wine scores higher)"><input type="checkbox" id="onlyFrontier"> Best-value frontier only</label>
       <select id="typeSel"><option value="">All types</option></select>
       <select id="countrySel"><option value="">All countries</option></select>
       <select id="grapeSel"><option value="">All grapes</option></select>
@@ -199,6 +206,32 @@
     </div>
   </section>
 
+  <section class="panel" id="sitesPanel">
+    <h2>Search sites &amp; status of last search <span class="hint" id="statusHint"></span></h2>
+    <div class="help small muted" style="margin:-4px 0 8px">wine.js reads this list from Firebase on its next run · "auto" detects Total Wine, Shopify stores (e.g. Bin Ends) and other shops</div>
+    <div class="tablewrap" style="max-height:none">
+      <table id="sites">
+        <thead><tr>
+          <th style="width:46px">On</th>
+          <th style="width:130px">Retailer</th>
+          <th style="width:210px">Label</th>
+          <th>URL</th>
+          <th style="width:160px">Type</th>
+          <th style="width:70px" title="Minimum bottles per order (informational)">Min qty</th>
+          <th style="width:170px">Last run</th>
+          <th style="width:96px"></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div id="fails" style="margin-top:8px"></div>
+    <div class="bar">
+      <button id="addSite">+ Add site</button>
+      <button id="resetSites">Reset sites to defaults</button>
+    </div>
+  </section>
+
+
   <section class="panel">
     <h2>Scraping &amp; pricing options <span class="hint">read by wine.js at the start of each run (Firebase wine_config/settings)</span></h2>
     <div class="form">
@@ -226,15 +259,9 @@
       <div><input type="number" id="optScoreHi" min="80" max="100" step="1" style="width:110px"> points or more
         <div class="help">Wines at or above this score get their own table at the top of the email. Scores come from the retailers' own listings (Bin Ends descriptions, Total Wine badges). Jancis Robinson's /20 scores are converted approximately.</div></div>
 
-      <label for="optMinRev">Customer ratings need at least</label>
-      <div><input type="number" id="optMinRev" min="0" step="5" style="width:110px"> reviews <div class="help">For the email's "top customer-rated" list (Total Wine star ratings).</div></div>
     </div>
   </section>
 
-  <section class="panel" id="failPanel">
-    <h2>Status of last search <span class="hint" id="statusHint"></span></h2>
-    <div id="fails"></div>
-  </section>
   <section class="panel" id="calPanel">
     <h2>Critic calibration to Wine Spectator
       <span class="hint">3rd-order polynomial per critic, fitted on wines that critic and Wine Spectator both scored (current run)</span></h2>
@@ -255,30 +282,6 @@
       </div>
     </div>
   </section>
-
-  <section class="panel" id="sitesPanel">
-    <h2>Search sites <span class="hint">wine.js reads this list from Firebase on its next run · "auto" detects Total Wine / Shopify (e.g. Bin Ends) / other shops</span></h2>
-    <div class="tablewrap" style="max-height:none">
-      <table id="sites">
-        <thead><tr>
-          <th style="width:46px">On</th>
-          <th style="width:130px">Retailer</th>
-          <th style="width:210px">Label</th>
-          <th>URL</th>
-          <th style="width:160px">Type</th>
-          <th style="width:70px" title="Minimum bottles per order (informational)">Min qty</th>
-          <th style="width:110px">Last run</th>
-          <th style="width:96px"></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <div class="bar">
-      <button id="addSite">+ Add site</button>
-      <button id="resetSites">Reset sites to defaults</button>
-    </div>
-  </section>
-
 
   <section class="panel" style="position:sticky;bottom:12px;z-index:5;box-shadow:0 4px 18px rgba(60,20,35,.08)">
     <div class="bar" style="margin-top:0">
@@ -333,7 +336,7 @@ const fmt$ = (n) => n == null ? '—' : '$' + Number(n).toLocaleString(undefined
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const status = (t) => $('#status').textContent = t;
 
-const state = { wines: [], summary: null, sortK: 'best', sortAsc: false, thr: 93, highlight: null, y: 'avgCal', mode: 'avgCal', calib: {} };
+const state = { frontier: new Set(), wines: [], summary: null, sortK: 'best', sortAsc: false, thr: 93, highlight: null, y: 'avgCal', mode: 'avgCal', calib: {} };
 let chart;
 
 // Most respected first (same order wine.js uses): Vinous, Wine Advocate, Wine Spectator, Jancis Robinson, …
@@ -574,14 +577,29 @@ function filtered() {
 }
 
 /* ── chart ── */
-const SHAPES = [['circle', '●'], ['triangle', '▲'], ['rect', '■'], ['rectRot', '◆'], ['star', '✱'], ['crossRot', '✕']];
-function retailerStyle(r) {
-  const rets = [...new Set(state.wines.map(w => w.retailer))].sort();
-  return SHAPES[Math.max(0, rets.indexOf(r)) % SHAPES.length][0];
+const SHAPES = [['circle', '●'], ['triangle', '▲'], ['rect', '■'], ['rectRot', '◆'], ['star', '✱']];
+const OTHER_SHAPE = ['crossRot', '✕'], UNKNOWN_SHAPE = ['cross', '✚'];
+const FIELD_NAME = { wineType: 'wine type', country: 'country', grape: 'grape', vintage: 'vintage', retailer: 'shop' };
+/** Ordered groups for a field: [{ name, test }] — the n largest (vintage: n most recent), then Other, then Unknown. */
+function groupsFor(field, pts, n) {
+  const val = (w) => (field === 'vintage' ? (w.vintage && /^\d{4}$/.test(w.vintage) ? w.vintage : null) : w[field] || null);
+  const counts = {}; for (const p of pts) { const v = val(p.w); if (v) counts[v] = (counts[v] || 0) + 1; }
+  let top = field === 'vintage' ? Object.keys(counts).sort((a, b) => b - a).slice(0, n)
+                                : Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
+  const g = top.map(k => ({ name: k, test: (w) => val(w) === k }));
+  if (Object.keys(counts).length > top.length) g.push({ name: field === 'vintage' ? `Older than ${top[top.length - 1]}` : 'Other', other: true, test: (w) => val(w) && !top.includes(val(w)) });
+  g.push({ name: field === 'vintage' ? 'NV / unknown' : `Unknown ${FIELD_NAME[field]}`, unknown: true, test: (w) => !val(w) });
+  return g;
+}
+let shapeGroups = [];
+function shapeOf(w) {
+  const i = shapeGroups.findIndex(g => g.test(w));
+  const g = shapeGroups[i];
+  return !g ? 'circle' : g.unknown ? UNKNOWN_SHAPE[0] : g.other ? OTHER_SHAPE[0] : SHAPES[i % SHAPES.length][0];
 }
 function renderShapeLegend() {
-  const rets = [...new Set(state.wines.map(w => w.retailer))].sort();
-  $('#shapeLegend').textContent = rets.map((r, i) => `${SHAPES[i % SHAPES.length][1]} ${r}`).join('   ');
+  const by = $('#shapeBy').value;
+  $('#shapeLegend').textContent = `Shape = ${FIELD_NAME[by]}: ` + shapeGroups.map((g, i) => `${g.unknown ? UNKNOWN_SHAPE[1] : g.other ? OTHER_SHAPE[1] : SHAPES[i][1]} ${g.name}`).join('   ');
 }
 
 /* ── best-value frontier: wines that no cheaper (or equal-price) wine beats on score; drawn from the visible points ── */
@@ -644,44 +662,38 @@ const frontierPlugin = {
   }
 };
 
-function renderFrontierList() {
-  const el = $('#frontierList');
-  if (!$('#showFrontier').checked || !chart) { el.innerHTML = ''; return; }
+// wines on the frontier of what's currently plotted (chart metric, filters, visible legend groups) → shaded in the table
+function updateFrontierSet() {
+  state.frontier = new Set();
+  if (!chart || !$('#showFrontier').checked) return;
   const visible = chart.data.datasets.flatMap((d, i) => (chart.isDatasetVisible(i) ? d.data : []));
-  const fr = frontierOf(visible, state.y);
-  el.innerHTML = fr.length ? `<b style="color:var(--wine)">Best value at each price</b> <span class="muted">(no cheaper wine scores higher):</span><br>` + fr.map((p, i) =>
-    `<span class="frchip" data-i="${i}" title="${esc(p.w.name)} — ${esc([p.w.grape, p.w.country].filter(Boolean).join(', '))}">${fmt$(p.x)} · <b>${p.w[state.y]}</b> · ${esc(p.w.name.replace(/,\s*[^,]+$/, '').slice(0, 42))}${p.w.vintage && !p.w.name.includes(p.w.vintage) ? ` ${esc(p.w.vintage)}` : ''}</span>`).join('') : '';
-  el.querySelectorAll('.frchip').forEach(ch => ch.onclick = () => { state.highlight = fr[+ch.dataset.i].w; renderTable(filtered(), true); renderChart(filtered()); });
+  for (const p of frontierOf(visible, state.y)) state.frontier.add(p.w);
 }
 
 const Y_LABEL = { avgCal: 'Average critic score, WS-calibrated (points)', avgRaw: 'Average critic score (points)', bestCal: 'Best critic score, WS-calibrated (points)', bestRaw: 'Best critic score (points)' };
 function renderChart(list) {
-  renderShapeLegend();
   const key = state.y;
-  $('#lgNote').textContent = 'Click a group in the chart legend to hide/show it · dashed line = best-value frontier (no cheaper wine scores higher) · log price scale · wines on the same whole-point score are spread slightly so they don’t overlap';
+  $('#lgNote').textContent = 'Click a color in the chart legend to hide/show it · dashed line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale';
   // small deterministic jitter so many wines at the same integer score stay visible
   const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((h % 100) / 100 - 0.5) * 0.5; };
   const pts = list.filter(w => w[key] != null).map(w => ({ x: w.price, y: w[key] + (Number.isInteger(w[key]) ? jit(w) : 0), w }));
   const css = getComputedStyle(document.documentElement);
   const good = css.getPropertyValue('--good').trim(), other = css.getPropertyValue('--other').trim(), wine = css.getPropertyValue('--wine').trim();
-  // groups for colouring: wine type uses its fixed palette; country / grape use the 8 largest groups + "Other"
+  // colour groups: wine type has its own palette; vintage runs dark (recent) → light (older); others use the 8 largest groups + Other
   const by = $('#colorBy').value;
   const PAL = ['#4269d0', '#efb118', '#ff725c', '#6cc5b0', '#3ca951', '#ff8ab7', '#a463f2', '#9c6b4e'];
+  const VPAL = ['#3b0f2e', '#5c1840', '#7a1f3d', '#9c3a4f', '#bb5b62', '#d4807a', '#e6a597', '#f2c8b8'];
   let groups;
   if (by === 'wineType') groups = TYPES.filter(([k]) => pts.some(p => p.w.wineType === k)).map(([k, n, c]) => ({ name: n, color: c, test: (w) => w.wineType === k, white: k === 'white' }));
-  else {
-    const counts = {}; for (const p of pts) { const v = p.w[by] || null; if (v) counts[v] = (counts[v] || 0) + 1; }
-    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, PAL.length).map(([k]) => k);
-    groups = top.map((k, i) => ({ name: k, color: PAL[i], test: (w) => w[by] === k }));
-    groups.push({ name: 'Other', color: '#b8b0b3', test: (w) => w[by] && !top.includes(w[by]) });
-    groups.push({ name: by === 'grape' ? 'Unknown grape' : 'Unknown country', color: '#dcd6d8', test: (w) => !w[by] });
-  }
+  else groups = groupsFor(by, pts, 8).map((g, i) => ({ ...g, color: g.unknown ? '#dcd6d8' : g.other ? '#b8b0b3' : (by === 'vintage' ? VPAL : PAL)[i] }));
+  shapeGroups = groupsFor($('#shapeBy').value, pts, SHAPES.length);
+  renderShapeLegend();
   const data = {
     datasets: groups.map(g => ({ ...g, pts: pts.filter(p => g.test(p.w)) })).filter(g => g.pts.length).map(g => {
       const tp = g.pts;
       return {
         label: `${g.name} (${tp.length})`, data: tp,
-        pointStyle: tp.map(p => retailerStyle(p.w.retailer)),
+        pointStyle: tp.map(p => shapeOf(p.w)),
         pointRadius: tp.map(p => p.w === state.highlight ? 9 : 5),
         pointHoverRadius: 9,
         backgroundColor: g.color + (g.white ? 'e6' : 'c8'),
@@ -700,28 +712,28 @@ function renderChart(list) {
     },
     plugins: {
       legend: { display: true, position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14 },
-        onClick: (e, item, legend) => { const c = legend.chart; c.setDatasetVisibility(item.datasetIndex, !c.isDatasetVisible(item.datasetIndex)); c.update(); renderFrontierList(); } },
+        onClick: (e, item, legend) => { const c = legend.chart; c.setDatasetVisibility(item.datasetIndex, !c.isDatasetVisible(item.datasetIndex)); c.update(); updateFrontierSet(); renderTable(filtered()); } },
       tooltip: { callbacks: {
         title: (items) => items.map(i => `${i.raw.w.name} ${i.raw.w.vintage || ''}`),
         label: (i) => {
           const w = i.raw.w;
           return [`${w.retailer}: ${fmt$(w.price)}${w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}`,
                   w.criticScores?.length ? `Critics: ${w.criticScores.map(c => `${c.key} ${c.points}${c.key !== 'WS' && c.ws != null ? ` (≈WS ${c.ws})` : ''}`).join(' · ')}` : 'No critic scores',
-                  w.bestRaw != null ? `Best ${w.bestRaw} (WS-cal ${w.bestCal ?? '—'}) · average ${w.avgRaw} (WS-cal ${w.avgCal ?? '—'})` : '',
-                  w.rating ? `Customers: ${w.rating.toFixed(1)}★ (${w.ratingCount || 0})` : ''].filter(Boolean);
+                  w.bestRaw != null ? `Best ${w.bestRaw} (WS-cal ${w.bestCal ?? '—'}) · average ${w.avgRaw} (WS-cal ${w.avgCal ?? '—'})` : ''].filter(Boolean);
         } } }
     },
     onClick: (e, els) => { if (els.length) { state.highlight = chart.data.datasets[els[0].datasetIndex].data[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
   };
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
   else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts, plugins: [frontierPlugin] });
-  renderFrontierList();
+  updateFrontierSet();
   $('#chart').ondblclick = () => { if (state.highlight?.url) window.open(state.highlight.url, '_blank'); };
 }
 
 /* ── table ── */
 function renderTable(list, scrollToHl) {
   const k = state.sortK, dir = state.sortAsc ? 1 : -1;
+  if ($('#onlyFrontier').checked) list = list.filter(w => state.frontier.has(w));
   const rows = [...list].sort((a, b) => {
     const va = a[k], vb = b[k];
     if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
@@ -732,7 +744,7 @@ function renderTable(list, scrollToHl) {
   });
   $('#countHint').textContent = `${rows.length} of ${state.wines.length}`;
   document.querySelector('#tbl tbody').innerHTML = rows.map((w, i) => {
-    const cls = w === state.highlight ? 'hl' : '';
+    const cls = [state.frontier.has(w) ? 'frontier' : '', w === state.highlight ? 'hl' : ''].join(' ');
     const crit = (w.criticScores || []).map(c => {
       const raw = c.key === 'JR' ? esc(((c.raw || '').match(/\b1\d(?:\.5)?\b/) || [c.points])[0]) + '/20' : c.points;
       const cal = c.key === 'WS' ? '' : c.ws != null
@@ -744,11 +756,12 @@ function renderTable(list, scrollToHl) {
       <td><span class="tdot" style="background:${TYPE_COLOR[w.wineType] || '#ccc'}" title="${esc(TYPE_NAME[w.wineType] || '')}"></span><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
         ${w.sizeMl && w.sizeMl !== 750 ? `<span class="muted small">(${w.sizeMl}ml)</span>` : ''}
         ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}
+        ${state.frontier.has(w) ? '<span class="frtag" title="On the best-value frontier: no cheaper wine scores higher">best value</span>' : ''}
         ${w.grape || w.country ? `<span class="sub2">${esc([w.grape, w.country].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td>${esc(w.vintage || '')}</td>
       <td>${esc(w.retailer)}</td>
       <td class="num">${fmt$(w.price)}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
-      <td class="num">${w.best != null ? `<span class="score">${w.best}</span><span class="alt" title="best / average, WS-calibrated (raw)">best ${w.bestCal ?? '—'} (${w.bestRaw}) · avg ${w.avgCal ?? '—'} (${w.avgRaw})</span>` : '<span class="muted">—</span>'}</td>
+      <td class="num">${w.best != null ? `<span class="score">${w.best}</span><span class="alt" title="raw score → Wine Spectator-calibrated score">best ${w.bestRaw} → ${w.bestCal ?? '—'}<br>avg ${w.avgRaw} → ${w.avgCal ?? '—'}</span>` : '<span class="muted">—</span>'}</td>
       <td>${crit || '<span class="muted small">none published</span>'}</td>
     </tr>`;
   }).join('') || `<tr><td colspan="6" class="empty">No wines match these filters.</td></tr>`;
@@ -765,15 +778,18 @@ function renderFailMsgs() {
 }
 function renderFails() {
   const s = state.summary || {};
-  $('#statusHint').textContent = s.runDate ? `run of ${s.runDate}${s.finished ? `, finished ${new Date(s.finished).toLocaleString()}` : ''}` : '';
   const srcs = s.sources || [], fails = s.failures || [];
+  $('#statusHint').textContent = s.runDate
+    ? `last run ${s.runDate}${s.finished ? `, finished ${new Date(s.finished).toLocaleString()}` : ''} · ${srcs.filter(x => x.ok).length}/${srcs.length} searches OK`
+    : 'no run loaded yet';
+  // searches from the last run that are no longer in the list above (removed or renamed), and non-site errors
+  const listed = new Set((sites.list || []).map(x => x.url.trim()));
+  const gone = srcs.filter(x => !listed.has(x.url));
   const other = fails.filter(f => f.stage !== 'source');
-  $('#fails').innerHTML = `
-    <table style="margin-bottom:10px"><thead><tr><th>Search</th><th class="num">Wines</th><th>Status</th></tr></thead><tbody>
-    ${srcs.map(x => `<tr><td><a href="${esc(x.url)}" target="_blank">${esc(x.label)}</a></td><td class="num">${x.count}</td>
-      <td class="small">${x.ok ? '✅ ok' : `<span class="src">❌ failed</span> <span class="muted">${esc(x.error)}</span>`}</td></tr>`).join('')}
-    </tbody></table>
-    ${other.length ? `<ul class="fails small">${other.map(f => `<li class="src">[${esc(f.stage)}] ${esc(f.name)} — ${esc(f.error)}</li>`).join('')}</ul>` : ''}`;
+  $('#fails').innerHTML =
+    (gone.length ? `<div class="small muted" style="margin-bottom:4px">Also in the last run (no longer in the list):</div><ul class="fails small">${gone.map(x =>
+      `<li>${x.ok ? '✅' : '❌'} <a href="${esc(x.url)}" target="_blank">${esc(x.label)}</a> — ${x.ok ? `${x.count} wines` : `<span class="src">${esc(x.error)}</span>`}</li>`).join('')}</ul>` : '')
+    + (other.length ? `<div class="small" style="margin:4px 0;color:var(--bad);font-weight:600">Other errors in the last run</div><ul class="fails small">${other.map(f => `<li class="src">[${esc(f.stage)}] ${esc(f.name)} — ${esc(f.error)}</li>`).join('')}</ul>` : '');
 }
 
 /* ── calibration panel ── */
@@ -837,7 +853,7 @@ const DEFAULT_SOURCES = [
 ];
 const KNOWN_RETAILERS = { 'totalwine.com': 'Total Wine', 'binendswine.com': 'Bin Ends', 'wine.com': 'Wine.com', 'klwines.com': 'K&L Wines', 'astorwines.com': 'Astor Wines' };
 const sites = { list: [], saved: '[]' };
-const DEFAULT_OPTS = { hasdataMode: 'fallback', usePlaywright: true, twMaxPages: 25, scoreHighlight: 93, minCustomerReviews: 20, emailEnabled: true, emailTo: [] };
+const DEFAULT_OPTS = { hasdataMode: 'fallback', usePlaywright: true, twMaxPages: 25, scoreHighlight: 93, emailEnabled: true, emailTo: [] };
 const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 let emailList = [];
 function renderEmails() {
@@ -867,7 +883,6 @@ function readOpts() {
     usePlaywright: $('#optPlaywright').checked,
     twMaxPages: Math.max(1, Number($('#optTwPages').value) || 1),
     scoreHighlight: Math.min(100, Math.max(80, Number($('#optScoreHi').value) || 93)),
-    minCustomerReviews: Math.max(0, Number($('#optMinRev').value) || 0),
     emailEnabled: $('#optEmailOn').checked,
     emailTo: [...emailList],
   };
@@ -877,7 +892,7 @@ function writeOpts(v) {
   document.querySelectorAll('input[name=hasdata]').forEach(r => r.checked = r.value === o.hasdataMode);
   $('#optPlaywright').checked = !!o.usePlaywright;
   $('#optTwPages').value = o.twMaxPages;
-  $('#optScoreHi').value = o.scoreHighlight; $('#optMinRev').value = o.minCustomerReviews;
+  $('#optScoreHi').value = o.scoreHighlight;
   $('#hasdataHelp').textContent = HASDATA_HELP[o.hasdataMode] || '';
   $('#optEmailOn').checked = o.emailEnabled !== false;
   emailList = Array.isArray(o.emailTo) ? o.emailTo.filter(x => EMAIL_RE.test(x)) : [];
@@ -938,7 +953,7 @@ function renderSites() {
         ${['auto', 'shopify', 'totalwine', 'generic'].map(t => `<option value="${t}" ${s.type === t ? 'selected' : ''}>${t === 'auto' && det ? `auto (${det})` : t}</option>`).join('')}
       </select></td>
       <td><input type="number" data-f="pack" min="1" step="1" value="${s.pack}"></td>
-      <td class="small">${lr ? (lr.ok ? `✅ ${lr.count} wines` : `<span style="color:var(--bad)" title="${esc(lr.error)}">❌ failed</span>`) : '<span class="muted">—</span>'}</td>
+      <td class="small">${lr ? (lr.ok ? `✅ ${lr.count} wines` : `<span style="color:var(--bad)">❌ failed</span><div class="muted" style="font-size:11px;max-width:260px;white-space:normal">${esc(lr.error || '')}</div>`) : '<span class="muted">not run yet</span>'}</td>
       <td style="white-space:nowrap">
         <button class="iconbtn" data-act="up" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
         <a class="iconbtn btn" href="${ok ? esc(s.url) : '#'}" target="_blank" rel="noopener" title="Open site" style="padding:3px 6px;border:1px solid var(--line);border-radius:8px;text-decoration:none">↗</a>
@@ -1092,7 +1107,7 @@ function renderDebug() {
     <div class="tile ${srcs.some(x => !x.ok) ? 'bad' : 'good'}"><div class="k">Sites OK</div><div class="v">${srcs.filter(x => x.ok).length}/${srcs.length}</div><div class="d">${sum.totalWines ?? 0} wines · ${sum.withCriticScores ?? 0} critic-scored</div></div>
     <div class="tile ${fails.length ? 'bad' : ''}"><div class="k">Failures</div><div class="v">${fails.length}</div><div class="d">${fails.filter(f => f.stage === 'source').length} site · ${fails.filter(f => f.stage !== 'source').length} other</div></div>
     <div class="tile"><div class="k">HasData calls</div><div class="v">${hasdataCalls}</div><div class="d">mode: ${esc(d.settings?.hasdataMode || '—')} · wins: ${Object.entries(stratUsed).map(([k, v]) => `${k} ${v}`).join(', ') || '—'}</div></div>
-    <div class="tile"><div class="k">Scores found</div><div class="v">${d.scores?.withCritic ?? '—'}</div><div class="d">wines with critic scores · ${d.scores?.withCustomer ?? '—'} with customer ratings</div></div>
+    <div class="tile"><div class="k">Scores found</div><div class="v">${d.scores?.withCritic ?? '—'}</div><div class="d">wines with critic scores</div></div>
   </section>
 
   <div class="cols2">
@@ -1176,7 +1191,9 @@ $('#dbgFile').addEventListener('change', async (e) => {
 /* ── events ── */
 ['#q', '#retailer', '#criticSel', '#typeSel', '#countrySel', '#grapeSel', '#onlyScored', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
 $('#colorBy').addEventListener('change', () => renderChart(filtered()));
-$('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); renderFrontierList(); });
+$('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); updateFrontierSet(); renderTable(filtered()); });
+$('#shapeBy').addEventListener('change', () => renderChart(filtered()));
+$('#onlyFrontier').addEventListener('change', () => renderTable(filtered()));
 $('#yAxis').addEventListener('change', (e) => { state.y = e.target.value; renderChart(filtered()); });
 $('#scoreMode').addEventListener('change', (e) => { state.mode = e.target.value; applyCalibration(); renderAll(); });
 $('#calSel').addEventListener('change', drawCalChart);
