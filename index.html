@@ -162,12 +162,12 @@
       <input type="search" id="q" placeholder="Search wine, region, grape, critic…" style="min-width:240px">
       <select id="retailer"><option value="">All retailers</option></select>
       <select id="criticSel"><option value="">Any critic</option></select>
-      <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
-      <label title="Wines on the chart's best-value frontier (no cheaper wine scores higher)"><input type="checkbox" id="onlyFrontier"> Best-value frontier only</label>
       <select id="typeSel"><option value="">All types</option></select>
       <select id="countrySel"><option value="">All countries</option></select>
       <select id="grapeSel"><option value="">All grapes</option></select>
       <label>Max $/btl <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
+      <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
+      <label title="Wines on the chart's best-value frontier (no cheaper wine scores higher)"><input type="checkbox" id="onlyFrontier"> Best-value frontier only</label>
     </div>
     <div class="tablewrap">
       <table id="tbl">
@@ -635,11 +635,12 @@ const frontierPlugin = {
     for (const p of fr.slice().reverse()) {                       // most expensive (top-right) first
       const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
       const nm = p.w.name.replace(/\s+(Tuscany|Piedmont|Napa Valley|Burgundy|Bordeaux|Rh[ôo]ne)[^,]*,.*$/i, '').replace(/,\s*[^,]+$/, '');
-      const line1 = nm.length > 30 ? nm.slice(0, 29) + '…' : nm;
-      const line2 = `${fmt$(p.x)} · ${p.w[key]} pts${p.w.vintage ? ` · ${p.w.vintage}` : ''}`;
+      const line1 = nm.length > 21 ? nm.slice(0, 20) + '…' : nm;                        // ~70% of the old width
+      const line2 = `${p.w[key]} pts${p.w.vintage ? ` · ${p.w.vintage}` : ''}`;
+      const line3 = fmt$(p.x);
       ctx.font = '600 11px system-ui, sans-serif'; const w1 = ctx.measureText(line1).width;
-      ctx.font = '11px system-ui, sans-serif'; const w2 = ctx.measureText(line2).width;
-      const w = Math.max(w1, w2) + 12, h = 32;
+      ctx.font = '11px system-ui, sans-serif'; const w2 = Math.max(ctx.measureText(line2).width, ctx.measureText(line3).width);
+      const w = Math.max(w1, w2) + 12, h = 45;
       const cands = [];
       for (const dy of [-h - 10, 10, -h - 42, 42, -h - 74, 74, -h - 106, 106, -h - 138, 138])
         for (const dx of [-w - 10, 10, -w / 2, -w - 60, 60]) cands.push([dx, dy]);
@@ -655,7 +656,7 @@ const frontierPlugin = {
       ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.strokeStyle = '#d9c3cb';
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(r.x, r.y, r.w, r.h, 5) : ctx.rect(r.x, r.y, r.w, r.h); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#231a1d'; ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(line1, r.x + 6, r.y + 13);
-      ctx.fillStyle = '#75686c'; ctx.font = '11px system-ui, sans-serif'; ctx.fillText(line2, r.x + 6, r.y + 26);
+      ctx.fillStyle = '#75686c'; ctx.font = '11px system-ui, sans-serif'; ctx.fillText(line2, r.x + 6, r.y + 26); ctx.fillText(line3, r.x + 6, r.y + 39);
       ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.strokeStyle = '#7a1f3d'; ctx.lineWidth = 2; ctx.stroke();
     }
     ctx.restore();
@@ -665,7 +666,7 @@ const frontierPlugin = {
 // wines on the frontier of what's currently plotted (chart metric, filters, visible legend groups) → shaded in the table
 function updateFrontierSet() {
   state.frontier = new Set();
-  if (!chart || !$('#showFrontier').checked) return;
+  if (!chart) return;                                  // computed even when the chart's frontier line is switched off
   const visible = chart.data.datasets.flatMap((d, i) => (chart.isDatasetVisible(i) ? d.data : []));
   for (const p of frontierOf(visible, state.y)) state.frontier.add(p.w);
 }
@@ -1191,7 +1192,7 @@ $('#dbgFile').addEventListener('change', async (e) => {
 /* ── events ── */
 ['#q', '#retailer', '#criticSel', '#typeSel', '#countrySel', '#grapeSel', '#onlyScored', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
 $('#colorBy').addEventListener('change', () => renderChart(filtered()));
-$('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); updateFrontierSet(); renderTable(filtered()); });
+$('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); });
 $('#shapeBy').addEventListener('change', () => renderChart(filtered()));
 $('#onlyFrontier').addEventListener('change', () => renderTable(filtered()));
 $('#yAxis').addEventListener('change', (e) => { state.y = e.target.value; renderChart(filtered()); });
