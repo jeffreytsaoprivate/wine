@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wine Scores</title>
+<!-- generated from wine-private.html by build-public.js — edit that file, not this one -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <style>
   :root {
@@ -98,6 +99,9 @@
   .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 99px; background: var(--wine-soft); color: var(--wine); font-size: 13px; }
   .chip button { border: 0; background: transparent; color: var(--wine); padding: 0 4px; font-size: 14px; line-height: 1; cursor: pointer; }
   .chip button:hover { color: var(--bad); }
+  .chip button.lock { font-size: 13px; padding: 0 2px 0 0; filter: grayscale(.2); }
+  .chip button.lock:hover { color: inherit; transform: scale(1.15); }
+  .chip.priv { background: #f3e6c8; color: #6b4a00; } .chip.priv button { color: #6b4a00; }
   .keychip { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; margin: 2px 4px 2px 0; }
   .keychip.on { background: var(--good-soft); color: var(--great); } .keychip.off { background: #f6e5e3; color: var(--bad); }
   .kv { display: grid; grid-template-columns: 170px 1fr; gap: 4px 14px; font-size: 13px; }
@@ -114,13 +118,9 @@
 <body>
 <header>
   <h1>🍷 Wine Scores</h1>
-  <nav class="tabs">
-    <a href="#results" data-tab="results">Results</a>
-    <a href="#settings" data-tab="settings">Settings <span class="dot" id="settingsDot" hidden></span></a>
-    <a href="#debug" data-tab="debug">Debug</a>
-  </nav>
+  
   <span class="spacer"></span>
-  <label class="muted small results-only">Run <select id="runSel"></select></label>
+  <span class="muted small" id="runInfo"></span>
   <label class="muted small results-only" title="How each wine's score is worked out for the table, sorting, filters and highlight">Score <select id="scoreMode">
       <option value="avgCal" selected>Average critic (WS calibrated)</option>
       <option value="avgRaw">Average critic</option>
@@ -180,158 +180,14 @@
 
 </main>
 
-<main class="tab" id="tab-settings" hidden>
-  <section class="panel">
-    <h2>Email <span class="hint">the top-scored wines and any failed searches are emailed after each run</span></h2>
-    <div class="form">
-      <label for="optEmailOn">Send email</label>
-      <div><label style="font-weight:400"><input type="checkbox" id="optEmailOn"> Email the results after each run</label></div>
-
-      <label>Recipients</label>
-      <div>
-        <div id="emailChips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px"></div>
-        <div style="display:flex;gap:8px">
-          <input type="email" id="emailNew" placeholder="name@example.com (press Enter, or paste several)" style="flex:1;max-width:420px">
-          <button id="emailAdd">Add</button>
-        </div>
-        <div class="help" id="emailHelp"></div>
-        <div class="help">Sent from <code>SMTP_USER</code> (or <code>EMAIL_FROM</code>) in <code>.env</code>. The list is saved in Firebase (<code>wine_config/settings</code>); wine.js reads it at the start of each run.</div>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel" id="sitesPanel">
-    <h2>Search sites &amp; status of last search <span class="hint" id="statusHint"></span></h2>
-    <div class="help small muted" style="margin:-4px 0 8px">wine.js reads this list from Firebase on its next run · "auto" detects Total Wine, Shopify stores (e.g. Bin Ends) and other shops</div>
-    <div class="tablewrap" style="max-height:none">
-      <table id="sites">
-        <thead><tr>
-          <th style="width:46px">On</th>
-          <th style="width:130px">Retailer</th>
-          <th style="width:210px">Label</th>
-          <th>URL</th>
-          <th style="width:160px">Type</th>
-          <th style="width:70px" title="Minimum bottles per order (informational)">Min qty</th>
-          <th style="width:170px">Last run</th>
-          <th style="width:96px"></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <div id="fails" style="margin-top:8px"></div>
-    <div class="bar">
-      <button id="addSite">+ Add site</button>
-      <button id="resetSites">Reset sites to defaults</button>
-    </div>
-  </section>
 
 
-  <section class="panel">
-    <h2>Scraping &amp; pricing options <span class="hint">read by wine.js at the start of each run (Firebase wine_config/settings)</span></h2>
-    <div class="form">
-      <label>Use HasData</label>
-      <div>
-        <div class="seg" id="optHasdata">
-          <label><input type="radio" name="hasdata" value="off">Off</label>
-          <label><input type="radio" name="hasdata" value="fallback">As fallback</label>
-          <label><input type="radio" name="hasdata" value="first">Always first</label>
-          <label><input type="radio" name="hasdata" value="only">HasData only</label>
-        </div>
-        <div class="help" id="hasdataHelp"></div>
-        <div class="help">Applies to Total Wine and other HTML sites. Shopify stores (Bin Ends) are always read directly from their product feed, which uses no HasData credits.
-          Needs <code>HASDATA_API_KEY</code> or <code>HASDATA_APIKEY</code> in <code>.env</code><span id="hasdataKeyNote"></span>.</div>
-      </div>
 
-      <label for="optPlaywright">Headless browser fallback</label>
-      <div><label style="font-weight:400"><input type="checkbox" id="optPlaywright"> Use Playwright when other methods fail</label>
-        <div class="help">Needs <code>npm i playwright</code> and <code>npx playwright install chromium</code> on the machine running wine.js.</div></div>
 
-      <label for="optTwPages">Max listing pages per site</label>
-      <div><input type="number" id="optTwPages" min="1" max="100" step="1" style="width:110px"> pages <div class="help">Total Wine shows 24 wines per page.</div></div>
 
-      <label for="optScoreHi">Email: list wines scoring</label>
-      <div><input type="number" id="optScoreHi" min="80" max="100" step="1" style="width:110px"> points or more
-        <div class="help">Wines at or above this score get their own table at the top of the email. Scores come from the retailers' own listings (Bin Ends descriptions, Total Wine badges). Jancis Robinson's /20 scores are converted approximately.</div></div>
-
-    </div>
-  </section>
-
-  <section class="panel" id="calPanel">
-    <h2>Critic calibration to Wine Spectator
-      <span class="hint">3rd-order polynomial per critic, fitted on wines that critic and Wine Spectator both scored (current run)</span></h2>
-    <div class="cols2">
-      <div>
-        <div class="controls"><label>Critic <select id="calSel"></select></label><span id="calInfo" class="small muted"></span></div>
-        <div class="calwrap"><canvas id="calChart"></canvas></div>
-        <div class="legend"><span><i style="background:var(--wine)"></i>wines scored by both</span><span>— fitted curve</span><span>┄ no change (y = x)</span></div>
-      </div>
-      <div>
-        <table id="calTbl"><thead><tr><th>Critic</th><th class="num">Pairs</th><th>Fit</th><th class="num">R²</th><th class="num">RMSE</th>
-          <th class="num">88→</th><th class="num">90→</th><th class="num">92→</th><th class="num">94→</th><th class="num">96→</th></tr></thead><tbody></tbody></table>
-        <div class="help small muted" style="margin-top:8px">
-          The fit order drops to quadratic or linear when there are too few pairs (it needs at least 2 more pairs than the order),
-          or when the cubic doesn't keep rising across the scores seen (a higher critic score should never calibrate lower). Critics with no pairs are left uncalibrated.
-          Outside the range of scores seen in the pairs, the curve is continued in a straight line, and calibrated scores are kept between 80 and 100.
-          Scores are whole points, so with small samples the curve can be noisy. Check the pair count before trusting a fit.</div>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel">
-    <h2>Load results from a file <span class="hint">view a run without Firebase</span></h2>
-    <div class="controls" style="margin:0">
-      <label class="btn">Load results JSON…<input id="file" type="file" accept=".json" hidden></label>
-      <span class="small muted">Opens a <code>wine-results.json</code> written by wine.js (it saves one next to itself on every run) in the Results tab, in place of the run picked from Firebase. Use it if Firebase is unavailable, or to look at a run that wasn't saved.</span>
-    </div>
-  </section>
-
-  <section class="panel" style="position:sticky;bottom:12px;z-index:5;box-shadow:0 4px 18px rgba(60,20,35,.08)">
-    <div class="bar" style="margin-top:0">
-      <button id="resetOpts">Reset options to defaults</button>
-      <label class="btn">Import JSON…<input id="importSites" type="file" accept=".json" hidden></label>
-      <button id="exportSites" title="For running wine.js without Firebase: put this file next to wine.js">Export wine-sources.json</button>
-      <span class="spacer" style="flex:1"></span>
-      <span id="sitesMsg" class="small muted"></span>
-      <button id="saveSites" class="primary">Save settings</button>
-    </div>
-  </section>
-</main>
-
-<main class="tab" id="tab-debug" hidden>
-  <section class="panel">
-    <div class="controls" style="margin:0">
-      <label>Run <select id="dbgSel" style="min-width:330px"></select></label>
-      <button id="dbgRefresh">↻ Refresh</button>
-      <label class="btn">Load wine-debug.json…<input id="dbgFile" type="file" accept=".json" hidden></label>
-      <span id="dbgStatus" class="small muted"></span>
-    </div>
-  </section>
-  <div id="dbgBody"><div class="panel empty">No debug log loaded yet.</div></div>
-</main>
-
-<!-- ── Firebase config (same project as lib/firebase_public.js; a Firebase web apiKey is public by design —
-     access is controlled by the Firestore security rules) ── -->
-<script>
-  window.WINE_FIREBASE_CONFIG = {
-    apiKey: "AIzaSyBneeyGlDn5csKxfxEW1rufZ6-d8mBF2ow",
-    authDomain: "public-4b925.firebaseapp.com",
-    projectId: "public-4b925",
-    storageBucket: "public-4b925.firebasestorage.app",
-    messagingSenderId: "204296915157",
-    appId: "1:204296915157:web:1ba42818704e3bcaa9ba5c",
-    measurementId: "G-E85CLC0M3W",
-  };
-</script>
 
 <script>
-const COL_DEALS = 'wine_deals', COL_RUNS = 'wine_runs';
 
-/* db is set by the Firebase module at the bottom of the page once anonymous sign-in succeeds.
-   It wraps the modular SDK with db.collection(name).doc(id).get()/set(), .where/.orderBy/.limit().get(),
-   all under artifacts/<appId>/public/data/<name> — the same layout as zillow.html. */
-let db = null;
-let fbState = 'connecting'; // connecting | ready | failed
-let fbError = '';
 
 const $ = (s) => document.querySelector(s);
 const fmt$ = (n) => n == null ? '—' : '$' + Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -503,25 +359,22 @@ function applyCalibration() {
 }
 
 /* ── loading ── */
-async function loadRuns() {
-  if (!db) { status(fbState === 'connecting' ? 'Connecting to Firebase…' : `Firebase unavailable (${fbError}) — use Settings → "Load results JSON…" with wine-results.json`); showEmpty(); return; }
-  status('Loading runs…');
-  const snap = await db.collection(COL_RUNS).orderBy('runDate', 'desc').limit(60).get();
-  const runs = snap.docs.map(d => d.data());
-  $('#runSel').innerHTML = runs.map(r => `<option value="${r.runDate}">${r.runDate} · ${r.totalWines ?? '?'} wines${r.highlighted != null ? ` · ${r.highlighted} scoring ${r.scoreHighlight}+` : ''}</option>`).join('');
-  if (!runs.length) { status('No runs in Firebase yet'); showEmpty(); return; }
-  await loadRun(runs[0].runDate, runs[0]);
-}
 
-async function loadRun(runDate, summary) {
-  status(`Loading ${runDate}…`);
-  if (!summary) summary = (await db.collection(COL_RUNS).doc(runDate).get()).data();
-  const snap = await db.collection(COL_DEALS).where('runDate', '==', runDate).get();
-  setData(snap.docs.map(d => d.data()), summary);
-  status(`Loaded ${state.wines.length} wines from Firebase`);
-  // older runs counted a wine once per collection it was listed in; show the number actually loaded
-  const opt = [...$('#runSel').options].find(o => o.value === runDate);
-  if (opt) opt.textContent = opt.textContent.replace(/· [\d?]+ wines/, `· ${state.wines.length} wines`);
+// public page: data comes from wine-data.js on GitHub Pages (written by wine.js after each run)
+function loadPublic() {
+  status('Loading…');
+  const sc = document.createElement('script');
+  sc.src = 'wine-data.js?t=' + Date.now();          // skip any cached copy so a new run shows up straight away
+  sc.onload = () => {
+    const d = window.WINE_DATA;
+    if (!d || !Array.isArray(d.wines)) { status('wine-data.js has no wines'); showEmpty(); return; }
+    setData(d.wines, d.summary);
+    const when = d.summary?.finished ? new Date(d.summary.finished).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : d.summary?.runDate;
+    $('#runInfo').textContent = when ? `Updated ${when}` : '';
+    status(`${state.wines.length} wines`);
+  };
+  sc.onerror = () => { status('Could not load wine-data.js'); showEmpty(); };
+  document.head.appendChild(sc);
 }
 
 function setData(wines, summary) {
@@ -777,426 +630,15 @@ function renderTable(list, scrollToHl) {
   if (scrollToHl) document.getElementById('hlrow')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
-/* ── failures ── */
-function renderFailMsgs() {
-  const s = state.summary || {};
-  const bad = (s.sources || []).filter(x => !x.ok);
-  const other = (s.failures || []).filter(f => f.stage !== 'source');
-  $('#failMsgs').innerHTML = bad.map(x => `<div class="failmsg">⚠ <b>Search failed:</b> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}</a> <span class="muted">— ${esc(x.error || 'unknown error')}</span></div>`).join('')
-    + other.map(f => `<div class="failmsg">⚠ <b>${esc(f.stage)} error:</b> ${esc(f.name)} <span class="muted">— ${esc(f.error)}</span></div>`).join('');
-}
-function renderFails() {
-  const s = state.summary || {};
-  const srcs = s.sources || [], fails = s.failures || [];
-  $('#statusHint').textContent = s.runDate
-    ? `last run ${s.runDate}${s.finished ? `, finished ${new Date(s.finished).toLocaleString()}` : ''} · ${srcs.filter(x => x.ok).length}/${srcs.length} searches OK`
-    : 'no run loaded yet';
-  // searches from the last run that are no longer in the list above (removed or renamed), and non-site errors
-  const listed = new Set((sites.list || []).map(x => x.url.trim()));
-  const gone = srcs.filter(x => !listed.has(x.url));
-  const other = fails.filter(f => f.stage !== 'source');
-  $('#fails').innerHTML =
-    (gone.length ? `<div class="small muted" style="margin-bottom:4px">Also in the last run (no longer in the list):</div><ul class="fails small">${gone.map(x =>
-      `<li>${x.ok ? '✅' : '❌'} <a href="${esc(x.url)}" target="_blank">${esc(x.label)}</a> — ${x.ok ? `${x.count} wines` : `<span class="src">${esc(x.error)}</span>`}</li>`).join('')}</ul>` : '')
-    + (other.length ? `<div class="small" style="margin:4px 0;color:var(--bad);font-weight:600">Other errors in the last run</div><ul class="fails small">${other.map(f => `<li class="src">[${esc(f.stage)}] ${esc(f.name)} — ${esc(f.error)}</li>`).join('')}</ul>` : '');
-}
-
-/* ── calibration panel ── */
-let calChart;
-function renderCalibration() {
-  const C = state.calib || {};
-  const keys = Object.keys(C).filter(k => k !== 'WS').sort((a, b) => CRITIC_ORDER.indexOf(a) - CRITIC_ORDER.indexOf(b));
-  const fmt = (v) => (v == null ? '—' : v.toFixed(1));
-  $('#calTbl tbody').innerHTML = keys.map(k => {
-    const c = C[k];
-    const fitTxt = c.deg === 'none' ? '<span class="muted">no pairs</span>' : c.deg === 'offset' ? 'offset' : ['', 'linear', 'quadratic', 'cubic'][c.deg];
-    return `<tr><td><b>${esc(k)}</b> <span class="muted small">${esc(CRITIC_NAMES[k] || '')}</span></td><td class="num">${c.n}</td>
-      <td>${fitTxt}${c.note ? ` <span class="muted small" title="The cubic is used only when it rises across the scores seen; otherwise the highest order that does">(${esc(c.note)})</span>` : ''}</td>
-      <td class="num">${c.r2 == null ? '—' : c.r2.toFixed(2)}</td><td class="num">${c.rmse == null ? '—' : c.rmse.toFixed(2)}</td>
-      ${[88, 90, 92, 94, 96].map(x => `<td class="num">${c.map ? fmt(c.map(x)) : '—'}</td>`).join('')}</tr>`;
-  }).join('') || '<tr><td colspan="10" class="muted">No critics besides Wine Spectator in this run.</td></tr>';
-  const sel = $('#calSel'), prev = sel.value;
-  sel.innerHTML = keys.map(k => `<option value="${esc(k)}">${esc(CRITIC_NAMES[k] || k)} (${C[k].n} pairs)</option>`).join('');
-  sel.value = keys.includes(prev) ? prev : (keys.find(k => C[k].n >= 4) || keys[0] || '');
-  drawCalChart();
-}
-function drawCalChart() {
-  const c = state.calib[$('#calSel').value];
-  const css = getComputedStyle(document.documentElement), wine = css.getPropertyValue('--wine').trim();
-  if (!c || !c.pairs || !c.pairs.length) {
-    $('#calInfo').textContent = c ? 'No wines scored by both this critic and Wine Spectator.' : '';
-    if (calChart) { calChart.data.datasets = []; calChart.update(); }
-    return;
-  }
-  const xs = c.pairs.map(p => p.x), ys = c.pairs.map(p => p.y);
-  const lo = Math.min(85, ...xs, ...ys) - 1, hi = Math.min(100, Math.max(...xs, ...ys) + 1);
-  const curve = []; for (let x = lo; x <= hi + 1e-9; x += 0.25) curve.push({ x, y: c.map(x) });
-  // jitter identical integer pairs a little so stacked points are visible
-  const seen = {}; const pts = c.pairs.map(p => { const k = p.x + ',' + p.y; const i = (seen[k] = (seen[k] || 0) + 1) - 1; return { x: p.x + (i % 5 - 2) * 0.08, y: p.y + (Math.floor(i / 5) % 3 - 1) * 0.08, w: p.w }; });
-  $('#calInfo').textContent = `${c.n} pairs${c.note ? ` · ${c.note}` : ''} · ${c.deg === 'offset' ? `offset ${c.off >= 0 ? '+' : ''}${c.off.toFixed(2)}` : ['', 'linear', 'quadratic', 'cubic'][c.deg] + ' fit'}${c.r2 != null ? ` · R² ${c.r2.toFixed(2)} · RMSE ${c.rmse.toFixed(2)} pts` : ''}`;
-  const data = { datasets: [
-    { type: 'scatter', label: 'wines', data: pts, backgroundColor: wine + 'aa', borderColor: wine, pointRadius: 4 },
-    { type: 'line', label: 'fit', data: curve, borderColor: '#1f7a4d', borderWidth: 2, pointRadius: 0, tension: 0 },
-    { type: 'line', label: 'y = x', data: [{ x: lo, y: lo }, { x: hi, y: hi }], borderColor: '#a99ca0', borderDash: [5, 4], borderWidth: 1, pointRadius: 0 },
-  ] };
-  const opts = { responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
-    scales: { x: { type: 'linear', min: lo, max: hi, title: { display: true, text: `${CRITIC_NAMES[c.key] || c.key} score` } },
-              y: { min: lo, max: hi, title: { display: true, text: 'Wine Spectator score' } } },
-    plugins: { legend: { display: false }, tooltip: { callbacks: {
-      title: (items) => items.map(i => i.raw.w ? `${i.raw.w.name} ${i.raw.w.vintage || ''}` : (i.dataset.label === 'fit' ? `${c.key} ${i.raw.x.toFixed(1)} → WS ${i.raw.y.toFixed(1)}` : '')),
-      label: (i) => i.raw.w ? `${c.key} ${Math.round(i.raw.x)} · WS ${Math.round(i.raw.y)}` : '' } } } };
-  if (calChart) { calChart.data = data; calChart.options = opts; calChart.update(); }
-  else calChart = new Chart($('#calChart'), { data, options: opts });
-}
-
 function scoreBit(w, k) { const v = w[k] ?? '—'; return k === state.mode ? `<b class="cur">${v}</b>` : v; }
-function renderAll() { const l = filtered(); $('#yHint').textContent = `score = ${Y_HINT[state.mode]} (set by Score at the top)`; renderFailMsgs(); renderChart(l); renderTable(l); renderCalibration(); renderFails(); renderSites(); }
-
-/* ── search sites editor ── */
-const DEFAULT_SOURCES = [
-  { retailer: 'Total Wine', label: 'Total Wine — Premium Selection / Winery Direct, 96-100', type: 'auto', pack: 1, enabled: true,
-    url: 'https://www.totalwine.com/wine/c/c0020?&sales=Premium%20Selection|Winery%20Direct&userRating=96-100' },
-  { retailer: 'Bin Ends', label: 'Bin Ends — Buy the Case', type: 'auto', pack: 12, enabled: true, url: 'https://binendswine.com/collections/buy-the-case' },
-  { retailer: 'Bin Ends', label: 'Bin Ends — Six-Pack Special', type: 'auto', pack: 6, enabled: true, url: 'https://binendswine.com/collections/six-pack-special-feature' },
-  { retailer: 'Bin Ends', label: 'Bin Ends — Three-Pack Feature', type: 'auto', pack: 3, enabled: true, url: 'https://binendswine.com/collections/three-pack-feature' },
-  { retailer: 'Bin Ends', label: 'Bin Ends — Two-Pack Feature', type: 'auto', pack: 2, enabled: true, url: 'https://binendswine.com/collections/two-pack-feature' },
-];
-const KNOWN_RETAILERS = { 'totalwine.com': 'Total Wine', 'binendswine.com': 'Bin Ends', 'wine.com': 'Wine.com', 'klwines.com': 'K&L Wines', 'astorwines.com': 'Astor Wines' };
-const sites = { list: [], saved: '[]' };
-const DEFAULT_OPTS = { hasdataMode: 'fallback', usePlaywright: true, twMaxPages: 25, scoreHighlight: 93, emailEnabled: true, emailTo: [] };
-const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
-let emailList = [];
-function renderEmails() {
-  $('#emailChips').innerHTML = emailList.map((e, i) => `<span class="chip">${esc(e)}<button data-i="${i}" title="Remove">✕</button></span>`).join('')
-    || '<span class="muted small">No recipients yet. No email will be sent until you add at least one.</span>';
-  $('#emailHelp').textContent = '';
-}
-function addEmails(text) {
-  const parts = String(text).split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
-  const bad = parts.filter(x => !EMAIL_RE.test(x));
-  for (const x of parts) if (EMAIL_RE.test(x) && !emailList.includes(x)) emailList.push(x);
-  renderEmails();
-  if (bad.length) { $('#emailHelp').innerHTML = `<span style="color:var(--bad)">Not a valid address: ${esc(bad.join(', '))}</span>`; $('#emailNew').value = bad.join(', '); }
-  else $('#emailNew').value = '';
-  updateSitesBar();
-}
-const opts = { v: { ...DEFAULT_OPTS }, saved: JSON.stringify(DEFAULT_OPTS) };
-const HASDATA_HELP = {
-  off: 'Never use HasData. Fetches directly, then falls back to the headless browser if that is enabled.',
-  fallback: 'Fetch directly first (free). Use HasData only if Total Wine blocks the request. Recommended.',
-  first: 'Use HasData first (most reliable for Total Wine). If it fails, fall back to a direct fetch, then the browser.',
-  only: 'Use only HasData. Every listing page costs HasData credits, and there is no fallback.',
-};
-function readOpts() {
-  return {
-    hasdataMode: document.querySelector('input[name=hasdata]:checked')?.value || 'fallback',
-    usePlaywright: $('#optPlaywright').checked,
-    twMaxPages: Math.max(1, Number($('#optTwPages').value) || 1),
-    scoreHighlight: Math.min(100, Math.max(80, Number($('#optScoreHi').value) || 93)),
-    emailEnabled: $('#optEmailOn').checked,
-    emailTo: [...emailList],
-  };
-}
-function writeOpts(v) {
-  const o = { ...DEFAULT_OPTS, ...v };
-  document.querySelectorAll('input[name=hasdata]').forEach(r => r.checked = r.value === o.hasdataMode);
-  $('#optPlaywright').checked = !!o.usePlaywright;
-  $('#optTwPages').value = o.twMaxPages;
-  $('#optScoreHi').value = o.scoreHighlight;
-  $('#hasdataHelp').textContent = HASDATA_HELP[o.hasdataMode] || '';
-  $('#optEmailOn').checked = o.emailEnabled !== false;
-  emailList = Array.isArray(o.emailTo) ? o.emailTo.filter(x => EMAIL_RE.test(x)) : [];
-  renderEmails();
-}
-const optsDirty = () => JSON.stringify(readOpts()) !== opts.saved;
-
-function detectType(url) {
-  try {
-    const u = new URL(url);
-    if (/(^|\.)totalwine\.com$/i.test(u.hostname)) return 'totalwine';
-    if (/\/collections\/[^/]+/i.test(u.pathname)) return 'shopify';
-    return 'generic';
-  } catch { return null; }
-}
-function validUrl(u) { try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; } }
-const clean = (s) => ({ retailer: s.retailer || '', label: s.label || '', url: (s.url || '').trim(), type: s.type || 'auto', pack: Number(s.pack) || 1, enabled: s.enabled !== false });
-const isDirty = () => JSON.stringify(sites.list.map(clean)) !== sites.saved || optsDirty();
-
-async function loadSites() {
-  let list = null;
-  if (db) {
-    try { const d = await db.collection('wine_config').doc('sources').get(); if (d.exists) list = d.data().sources; }
-    catch (e) { setSitesMsg('Could not load sites: ' + e.message); }
-  }
-  sites.list = (list && list.length ? list : DEFAULT_SOURCES).map(clean);
-  sites.saved = JSON.stringify(sites.list);
-  let o = {};
-  if (db) {
-    try { const d = await db.collection('wine_config').doc('settings').get(); if (d.exists) o = d.data(); }
-    catch (e) { setSitesMsg('Could not load options: ' + e.message); }
-  }
-  writeOpts(o);
-  opts.saved = JSON.stringify(readOpts());
-  renderSites();
-}
-
-function lastRunFor(url) {
-  return (state.summary?.sources || []).find(s => s.url === url);
-}
-
-function renderSites() {
-  const tb = document.querySelector('#sites tbody');
-  if (!tb) return;
-  // keep focus while typing: only rebuild rows when count changes or on explicit calls
-  tb.innerHTML = sites.list.map((s, i) => {
-    const ok = validUrl(s.url);
-    const dup = ok && sites.list.findIndex(x => x.url.trim() === s.url.trim()) !== i;
-    const det = detectType(s.url);
-    const lr = lastRunFor(s.url);
-    return `<tr data-i="${i}" class="${s.enabled ? '' : 'off'} ${ok && !dup ? '' : 'invalid'}">
-      <td style="text-align:center"><input type="checkbox" data-f="enabled" ${s.enabled ? 'checked' : ''}></td>
-      <td><input type="text" data-f="retailer" value="${esc(s.retailer)}" placeholder="auto"></td>
-      <td><input type="text" data-f="label" value="${esc(s.label)}" placeholder="auto"></td>
-      <td><input type="url" data-f="url" value="${esc(s.url)}" placeholder="https://…">
-        ${!s.url ? '' : !ok ? '<div class="small" style="color:var(--bad)">Not a valid http(s) URL</div>' : dup ? '<div class="small" style="color:var(--bad)">Duplicate of another row</div>' : ''}</td>
-      <td><select data-f="type">
-        ${['auto', 'shopify', 'totalwine', 'generic'].map(t => `<option value="${t}" ${s.type === t ? 'selected' : ''}>${t === 'auto' && det ? `auto (${det})` : t}</option>`).join('')}
-      </select></td>
-      <td><input type="number" data-f="pack" min="1" step="1" value="${s.pack}"></td>
-      <td class="small">${lr ? (lr.ok ? `✅ ${lr.count} wines` : `<span style="color:var(--bad)">❌ failed</span><div class="muted" style="font-size:11px;max-width:260px;white-space:normal">${esc(lr.error || '')}</div>`) : '<span class="muted">not run yet</span>'}</td>
-      <td style="white-space:nowrap">
-        <button class="iconbtn" data-act="up" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <a class="iconbtn btn" href="${ok ? esc(s.url) : '#'}" target="_blank" rel="noopener" title="Open site" style="padding:3px 6px;border:1px solid var(--line);border-radius:8px;text-decoration:none">↗</a>
-        <button class="iconbtn" data-act="del" title="Remove">✕</button>
-      </td>
-    </tr>`;
-  }).join('') || `<tr><td colspan="8" class="empty">No sites. Click “+ Add site”.</td></tr>`;
-  updateSitesBar();
-}
-
-function setSitesMsg(t, cls = '') { const m = $('#sitesMsg'); m.textContent = t; m.className = 'small ' + (cls || 'muted'); }
-function updateSitesBar() {
-  const bad = sites.list.some((s, i) => !validUrl(s.url) || sites.list.findIndex(x => x.url.trim() === s.url.trim()) !== i);
-  const dirty = isDirty();
-  $('#saveSites').disabled = !db || !dirty || bad || !!$('#emailNew').value.trim();
-  $('#saveSites').title = !db ? `Not connected to Firebase${fbError ? ` (${fbError})` : ''} — use Export and put wine-sources.json next to wine.js` : bad ? 'Fix invalid or duplicate URLs first' : '';
-  const pendingEmail = $('#emailNew').value.trim();
-  if (bad) setSitesMsg('Fix the highlighted URL(s) before saving', 'dirty');
-  else if (pendingEmail) setSitesMsg('Click "Add" (or press Enter) for the address you typed, or clear it', 'dirty');
-  else if (dirty) setSitesMsg(db ? 'Unsaved changes' : fbState === 'connecting' ? 'Unsaved changes — still connecting to Firebase…' : 'Unsaved changes — not connected to Firebase, use Export', 'dirty');
-  else if (!db && fbState === 'failed') setSitesMsg(`Not connected to Firebase: ${fbError}`, 'dirty');
-  else setSitesMsg(`${sites.list.filter(s => s.enabled).length} of ${sites.list.length} sites enabled · HasData: ${readOpts().hasdataMode}`);
-  $('#settingsDot').hidden = !dirty;
-}
-
-document.querySelector('#sites tbody').addEventListener('input', (e) => {
-  const tr = e.target.closest('tr[data-i]'); if (!tr) return;
-  const s = sites.list[+tr.dataset.i], f = e.target.dataset.f; if (!f) return;
-  s[f] = e.target.type === 'checkbox' ? e.target.checked : f === 'pack' ? Number(e.target.value) || 1 : e.target.value;
-  if (f === 'url') {
-    // autofill retailer for known shops if blank
-    try { const h = new URL(s.url).hostname.replace(/^www\./, ''); if (!s.retailer && KNOWN_RETAILERS[h]) { s.retailer = KNOWN_RETAILERS[h]; tr.querySelector('[data-f=retailer]').value = s.retailer; } } catch {}
-  }
-  // re-render on blur-type changes only, so typing keeps focus
-  if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') renderSites(); else updateSitesBar();
-});
-document.querySelector('#sites tbody').addEventListener('change', (e) => { if (e.target.dataset.f === 'url') renderSites(); });
-document.querySelector('#sites tbody').addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-act]'); if (!btn) return;
-  const i = +btn.closest('tr').dataset.i;
-  if (btn.dataset.act === 'del') {
-    if (!confirmRemove(sites.list[i])) return;
-    sites.list.splice(i, 1);
-  } else if (btn.dataset.act === 'up' && i > 0) {
-    [sites.list[i - 1], sites.list[i]] = [sites.list[i], sites.list[i - 1]];
-  }
-  renderSites();
-});
-$('#tab-settings').addEventListener('input', (e) => {
-  if (e.target.closest('#sites')) return;
-  $('#hasdataHelp').textContent = HASDATA_HELP[readOpts().hasdataMode] || '';
-  updateSitesBar();
-});
-$('#emailAdd').addEventListener('click', () => addEmails($('#emailNew').value));
-$('#emailNew').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addEmails(e.target.value); } });
-$('#emailNew').addEventListener('paste', () => setTimeout(() => { if (/[\s,;]/.test($('#emailNew').value.trim())) addEmails($('#emailNew').value); }, 0));
-$('#emailChips').addEventListener('click', (e) => {
-  const b = e.target.closest('button[data-i]'); if (!b) return;
-  emailList.splice(+b.dataset.i, 1); renderEmails(); updateSitesBar();
-});
-$('#resetOpts').addEventListener('click', () => { writeOpts({ ...DEFAULT_OPTS, emailTo: emailList, emailEnabled: $('#optEmailOn').checked }); updateSitesBar(); }); // keeps recipients
-
-function confirmRemove(s) { return !s.url || window.confirm(`Remove "${s.label || s.url}"?`); }
-
-$('#addSite').addEventListener('click', () => {
-  sites.list.push(clean({ url: '', type: 'auto', pack: 1, enabled: true }));
-  renderSites();
-  document.querySelector(`#sites tr[data-i="${sites.list.length - 1}"] input[data-f=url]`)?.focus();
-});
-$('#resetSites').addEventListener('click', () => {
-  if (!window.confirm('Replace the list with the 5 default sites? (Not saved until you click Save.)')) return;
-  sites.list = DEFAULT_SOURCES.map(clean); renderSites();
-});
-$('#saveSites').addEventListener('click', async () => {
-  const list = sites.list.map(clean).filter(s => s.url);
-  const o = readOpts();
-  try {
-    $('#saveSites').disabled = true; setSitesMsg('Saving…');
-    const now = new Date().toISOString();
-    await db.collection('wine_config').doc('sources').set({ sources: list, updatedAt: now });
-    await db.collection('wine_config').doc('settings').set({ ...o, updatedAt: now });
-    sites.list = list; sites.saved = JSON.stringify(list); opts.saved = JSON.stringify(o);
-    renderSites(); setSitesMsg(`Saved ${list.length} sites and options — used on the next wine.js run`);
-  } catch (e) { console.error(e); updateSitesBar(); setSitesMsg('Save failed: ' + e.message, 'dirty'); }
-});
-$('#exportSites').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify({ settings: readOpts(), sources: sites.list.map(clean).filter(s => s.url) }, null, 2)], { type: 'application/json' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'wine-sources.json' });
-  a.click(); URL.revokeObjectURL(a.href);
-});
-$('#importSites').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; if (!f) return;
-  try { const j = JSON.parse(await f.text()); sites.list = (j.sources || j).map(clean); if (j.settings) writeOpts(j.settings); renderSites(); setSitesMsg(`Imported ${sites.list.length} sites${j.settings ? ' and options' : ''} — not saved yet`, 'dirty'); }
-  catch (err) { setSitesMsg('Import failed: ' + err.message, 'dirty'); }
-  e.target.value = '';
-});
-window.addEventListener('beforeunload', (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+function renderAll() { const l = filtered(); $('#yHint').textContent = `score = ${Y_HINT[state.mode]} (set by Score at the top)`; renderChart(l); renderTable(l); }
 
 /* ── tabs ── */
-function showTab(name) {
-  if (!['results', 'settings', 'debug'].includes(name)) name = 'results';
-  document.querySelectorAll('.tab').forEach(t => t.hidden = t.id !== 'tab-' + name);
-  document.querySelectorAll('nav.tabs a').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
-  document.querySelectorAll('.results-only').forEach(el => el.hidden = name !== 'results');
-  if (name === 'results' && chart) chart.resize();
-  if (name === 'settings') { if (typeof calChart !== 'undefined' && calChart) calChart.resize(); else if (state.wines.length) drawCalChart(); }
-  if (name === 'debug' && !dbg.loadedOnce) loadDebugList();
+
+function showTab() {
+  document.querySelectorAll('nav.tabs a').forEach(a => a.classList.add('active'));
+  if (chart) chart.resize();
 }
-window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
-
-/* ── debug viewer ── */
-const dbg = { loadedOnce: false, data: null, logLevel: 'all', logQ: '', reqFailedOnly: false, lkFailedOnly: false };
-const fmtMs = (ms) => ms == null ? '—' : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
-const fmtT = (ms) => ms == null ? '' : `+${(ms / 1000).toFixed(1)}s`;
-const fmtDate = (iso) => iso ? new Date(iso).toLocaleString() : '—';
-
-async function loadDebugList() {
-  dbg.loadedOnce = true;
-  if (!db) { dbg.loadedOnce = fbState !== 'connecting' ? true : false; $('#dbgStatus').textContent = fbState === 'connecting' ? 'Connecting to Firebase…' : `Firebase unavailable (${fbError}) — use "Load wine-debug.json…" (written next to wine.js on every run)`; return; }
-  $('#dbgStatus').textContent = 'Loading…';
-  try {
-    const snap = await db.collection('wine_debug_index').orderBy('startedAt', 'desc').limit(30).get();
-    const runs = snap.docs.map(d => d.data());
-    $('#dbgSel').innerHTML = runs.map(r => `<option value="${esc(r.runId)}">${esc(fmtDate(r.startedAt))} · ${r.wines} wines · ${r.scored ?? '?'} scored · ${r.failures} failures${r.crashed ? ' · CRASHED' : ''}${r.dryRun ? ' · dry run' : ''}</option>`).join('');
-    if (!runs.length) { $('#dbgStatus').textContent = 'No debug logs yet. They are saved on the next wine.js run.'; return; }
-    await loadDebug(runs[0].runId);
-  } catch (e) { $('#dbgStatus').textContent = 'Error: ' + e.message; }
-}
-async function loadDebug(runId) {
-  $('#dbgStatus').textContent = 'Loading…';
-  const d = await db.collection('wine_debug').doc(runId).get();
-  if (!d.exists) { $('#dbgStatus').textContent = 'That debug log was deleted (only the newest 30 are kept)'; return; }
-  dbg.data = d.data(); renderDebug();
-  $('#dbgStatus').textContent = '';
-}
-
-function renderDebug() {
-  const d = dbg.data; if (!d) return;
-  const sum = d.summary || {};
-  const srcs = sum.sources || [];
-  const fails = d.failures || [];
-  const attempts = d.attempts || [], reqs = d.requests || [], logs = d.logs || [];
-  const stratUsed = attempts.filter(a => a.ok).reduce((m, a) => (m[a.strategy] = (m[a.strategy] || 0) + 1, m), {});
-  const hasdataCalls = attempts.filter(a => a.strategy === 'hasdata' && !/not set/.test(a.error || '')).length; // skipped (no key) isn't a call
-
-  $('#dbgBody').innerHTML = `
-  ${d.crashed ? `<div class="crash"><b>Run crashed</b>\n${esc(d.error || '')}</div>` : ''}
-  ${d.truncated ? `<div class="panel small muted">Some log lines and page snippets were trimmed to fit Firestore's 1 MB document limit. The full log is in wine-debug.json next to wine.js.</div>` : ''}
-  <section class="tiles">
-    <div class="tile"><div class="k">Started</div><div class="v" style="font-size:17px">${esc(fmtDate(d.startedAt))}</div><div class="d">took ${fmtMs(d.durationMs)}${d.dryRun ? ' · dry run' : ''}</div></div>
-    <div class="tile ${srcs.some(x => !x.ok) ? 'bad' : 'good'}"><div class="k">Sites OK</div><div class="v">${srcs.filter(x => x.ok).length}/${srcs.length}</div><div class="d">${sum.totalWines ?? 0} wines · ${sum.withCriticScores ?? 0} critic-scored</div></div>
-    <div class="tile ${fails.length ? 'bad' : ''}"><div class="k">Failures</div><div class="v">${fails.length}</div><div class="d">${fails.filter(f => f.stage === 'source').length} site · ${fails.filter(f => f.stage !== 'source').length} other</div></div>
-    <div class="tile"><div class="k">HasData calls</div><div class="v">${hasdataCalls}</div><div class="d">mode: ${esc(d.settings?.hasdataMode || '—')} · wins: ${Object.entries(stratUsed).map(([k, v]) => `${k} ${v}`).join(', ') || '—'}</div></div>
-    <div class="tile"><div class="k">Scores found</div><div class="v">${d.scores?.withCritic ?? '—'}</div><div class="d">wines with critic scores</div></div>
-  </section>
-
-  <div class="cols2">
-    <section class="panel"><h2>Run</h2>
-      <dl class="kv">
-        <dt>Run ID</dt><dd class="mono">${esc(d.runId)}</dd>
-        <dt>Machine</dt><dd>${esc(d.host)} · ${esc(d.platform)} · Node ${esc(d.node)}</dd>
-        <dt>Arguments</dt><dd class="mono">${esc((d.argv || []).join(' ') || '(none)')}</dd>
-        <dt>Email / Firebase</dt><dd>${d.noEmail ? 'email off' : 'email on'} · ${d.noFirebase ? 'Firebase off' : 'Firebase on'}</dd>
-        <dt>Settings from</dt><dd>${esc(d.settingsFrom || '—')}</dd>
-        <dt>Sites from</dt><dd>${esc(d.sourcesFrom || '—')}</dd>
-        <dt>Keys in .env</dt><dd>${Object.entries(d.envPresent || {}).map(([k, v]) => `<span class="keychip ${v ? 'on' : 'off'}">${v ? '✓' : '✗'} ${esc(k)}</span>`).join('')}</dd>
-      </dl>
-    </section>
-    <section class="panel"><h2>Settings used</h2>
-      <dl class="kv">${Object.entries(d.settings || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(JSON.stringify(v))}</dd>`).join('') || '<dd class="muted">—</dd>'}</dl>
-    </section>
-  </div>
-
-  <section class="panel"><h2>Sites</h2>
-    <table><thead><tr><th>Site</th><th class="num">Wines</th><th>Method</th><th>Status</th></tr></thead><tbody>
-    ${srcs.map(x => `<tr><td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}</a></td><td class="num">${x.count}</td><td>${esc(x.method || '—')}</td>
-      <td class="${x.ok ? 'ok' : 'fail'}">${x.ok ? 'OK' : 'FAILED'} <span class="small muted" style="font-weight:400">${esc(x.error || '')}</span></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No sites recorded.</td></tr>'}
-    </tbody></table>
-  </section>
-
-  <section class="panel"><h2>Fetch attempts <span class="hint">each listing page tried with each method · expand a failed row to see what the page actually returned</span></h2>
-    <div class="tablewrap" style="max-height:480px"><table><thead><tr><th>Time</th><th>Method</th><th>URL</th><th class="num">Took</th><th class="num">Wines</th><th>Parser</th><th>Result</th></tr></thead><tbody>
-    ${attempts.map(a => `<tr><td class="small muted">${fmtT(a.t)}</td><td><b>${esc(a.strategy)}</b></td><td class="mono">${esc(a.url)}</td><td class="num">${fmtMs(a.ms)}</td>
-      <td class="num">${a.products}${a.total ? `<span class="muted small"> / ${a.total}</span>` : ''}</td><td class="small">${esc(a.parser || '')}</td>
-      <td class="${a.ok ? 'ok' : 'fail'}">${a.ok ? 'OK' : 'FAILED'}${a.error ? `<div class="small" style="font-weight:400">${esc(a.error)}</div>` : ''}
-        ${a.snippet ? `<details><summary class="small" style="font-weight:400;cursor:pointer">page content</summary><pre class="snip">${esc(a.snippet)}</pre></details>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No HTML fetches (Shopify sites use their product feed, listed under HTTP requests).</td></tr>'}
-    </tbody></table></div>
-  </section>
-
-  <section class="panel"><h2>HTTP requests <span class="hint">${reqs.length} total · ${reqs.filter(r => !r.ok).length} failed</span>
-      <label class="small" style="font-weight:400;margin-left:auto"><input type="checkbox" id="reqFailed" ${dbg.reqFailedOnly ? 'checked' : ''}> failed only</label></h2>
-    <div class="tablewrap" style="max-height:400px"><table><thead><tr><th>Time</th><th>Method</th><th>URL</th><th class="num">Status</th><th class="num">Took</th><th>Error</th></tr></thead><tbody id="reqRows"></tbody></table></div>
-  </section>
-
-  <section class="panel"><h2>Failures (${fails.length})</h2>
-    ${fails.length ? `<table><thead><tr><th>Stage</th><th>What</th><th>Error</th></tr></thead><tbody>${fails.map(f => `<tr><td>${esc(f.stage)}</td><td>${esc(f.name)}</td><td class="small">${esc(f.error)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted small">None.</div>'}
-  </section>
-
-  <section class="panel"><h2>Console log <span class="hint">${logs.length} lines</span></h2>
-    <div class="controls">
-      <select id="logLevel"><option value="all">All levels</option><option value="warn">Warnings + errors</option><option value="error">Errors only</option></select>
-      <input type="search" id="logQ" placeholder="Filter log…" style="min-width:240px" value="${esc(dbg.logQ)}">
-      <button id="logCopy">Copy log</button>
-    </div>
-    <pre class="log" id="logPre"></pre>
-  </section>`;
-
-  $('#logLevel').value = dbg.logLevel;
-  $('#logLevel').onchange = (e) => { dbg.logLevel = e.target.value; renderLog(); };
-  $('#logQ').oninput = (e) => { dbg.logQ = e.target.value; renderLog(); };
-  $('#reqFailed').onchange = (e) => { dbg.reqFailedOnly = e.target.checked; renderReqs(); };
-  $('#logCopy').onclick = () => navigator.clipboard.writeText(logs.map(l => `${fmtT(l.t)} [${l.level}] ${l.msg}`).join('\n')).then(() => $('#logCopy').textContent = 'Copied ✓');
-  renderLog(); renderReqs();
-}
-function renderLog() {
-  const q = dbg.logQ.toLowerCase();
-  const lv = { all: ['log', 'warn', 'error'], warn: ['warn', 'error'], error: ['error'] }[dbg.logLevel];
-  const lines = (dbg.data.logs || []).filter(l => lv.includes(l.level) && (!q || l.msg.toLowerCase().includes(q)));
-  $('#logPre').innerHTML = lines.map(l => `<span class="ts">${fmtT(l.t).padStart(8)}</span> <span class="${l.level}">${esc(l.msg)}</span>`).join('\n') || '<span class="ts">(no matching lines)</span>';
-}
-function renderReqs() {
-  const rows = (dbg.data.requests || []).filter(r => !dbg.reqFailedOnly || !r.ok);
-  $('#reqRows').innerHTML = rows.map(r => `<tr><td class="small muted">${fmtT(r.t)}</td><td>${esc(r.method)}</td><td class="mono">${esc(r.url)}</td>
-    <td class="num ${r.ok ? 'ok' : 'fail'}">${r.status ?? '—'}</td><td class="num">${fmtMs(r.ms)}</td><td class="small">${esc(r.error || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">None.</td></tr>';
-}
-$('#dbgSel').addEventListener('change', (e) => loadDebug(e.target.value).catch(err => $('#dbgStatus').textContent = err.message));
-$('#dbgRefresh').addEventListener('click', () => loadDebugList());
-$('#dbgFile').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; if (!f) return;
-  try { dbg.data = JSON.parse(await f.text()); renderDebug(); $('#dbgStatus').textContent = `Loaded ${f.name}`; }
-  catch (err) { $('#dbgStatus').textContent = 'Could not read file: ' + err.message; }
-  e.target.value = '';
-});
 
 /* ── events ── */
 ['#q', '#retailer', '#criticSel', '#typeSel', '#countrySel', '#grapeSel', '#onlyScored', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
@@ -1205,76 +647,17 @@ $('#showFrontier').addEventListener('change', () => { if (chart) chart.update();
 $('#shapeBy').addEventListener('change', () => renderChart(filtered()));
 $('#onlyFrontier').addEventListener('change', () => renderTable(filtered()));
 $('#scoreMode').addEventListener('change', (e) => { state.mode = state.y = e.target.value; applyCalibration(); renderAll(); });
-$('#calSel').addEventListener('change', drawCalChart);
-$('#runSel').addEventListener('change', (e) => loadRun(e.target.value).catch(err => status(err.message)));
+
 document.querySelectorAll('#tbl th').forEach(th => th.addEventListener('click', () => {
   const k = th.dataset.k;
   if (state.sortK === k) state.sortAsc = !state.sortAsc; else { state.sortK = k; state.sortAsc = ['name', 'retailer', 'vintage', 'criticRank', 'price'].includes(k); }
   renderTable(filtered());
 }));
-$('#file').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; if (!f) return;
-  const j = JSON.parse(await f.text());
-  setData(j.wines || j, j.summary);
-  status(`Loaded ${state.wines.length} wines from ${f.name}`);
-  e.target.value = '';
-  location.hash = '#results';
-});
 
-/* ── boot: wait for the Firebase module below ── */
-window.wineFirebaseReady = (adapter) => {
-  db = adapter; fbState = 'ready';
-  status('Connected to Firebase');
-  loadSites();
-  loadRuns().catch(err => { console.error(err); status('Firebase error: ' + err.message); showEmpty(); });
-  if (location.hash === '#debug') loadDebugList();
-};
-window.wineFirebaseFailed = (msg) => {
-  fbState = 'failed'; fbError = msg;
-  console.error('Firebase:', msg);
-  status('Firebase unavailable: ' + msg);
-  loadSites(); showEmpty();
-  if (location.hash === '#debug') loadDebugList();
-};
-showTab(location.hash.slice(1));
-status('Connecting to Firebase…');
+showTab();
+loadPublic();
 </script>
 
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, setDoc, getDocs, query, where, orderBy, limit }
-  from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
-const cfg = window.WINE_FIREBASE_CONFIG;
-if (!cfg) {
-  window.wineFirebaseFailed('no Firebase config in the page');
-} else {
-  try {
-    const app = initializeApp(cfg, 'wine-page');
-    await signInAnonymously(getAuth(app));
-    const fs = getFirestore(app);
-    const base = `artifacts/${cfg.appId}/public/data`;
-    const wrap = (s) => ({ id: s.id, exists: s.exists(), data: () => s.data() });
-    const coll = (name) => {
-      const ref = collection(fs, `${base}/${name}`);
-      const qb = (cons) => ({
-        orderBy: (f, d) => qb([...cons, orderBy(f, d)]),
-        where: (f, o, v) => qb([...cons, where(f, o, v)]),
-        limit: (n) => qb([...cons, limit(n)]),
-        get: async () => { const ss = await getDocs(query(ref, ...cons)); return { size: ss.size, docs: ss.docs.map(wrap) }; },
-      });
-      return {
-        doc: (id) => ({ get: async () => wrap(await getDoc(doc(ref, id))), set: (v, o) => setDoc(doc(ref, id), v, o || {}) }),
-        ...qb([]),
-      };
-    };
-    console.log(`Firebase: ${cfg.projectId}, signed in anonymously, path ${base}/…`);
-    window.wineFirebaseReady({ collection: coll, basePath: base });
-  } catch (e) {
-    window.wineFirebaseFailed(e.code === 'auth/operation-not-allowed' ? 'anonymous sign-in is disabled for this project' : (e.message || String(e)));
-  }
-}
-</script>
 </body>
 </html>
