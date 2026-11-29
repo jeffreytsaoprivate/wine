@@ -100,11 +100,21 @@
   nav.tabs a.active { background: var(--wine-soft); color: var(--wine); border-color: #ead3dc; }
   nav.tabs a .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); margin-left: 5px; vertical-align: 2px; }
   .chartwrap { position: relative; }
-  .wtip { position: absolute; pointer-events: none; opacity: 0; transition: opacity .1s; z-index: 4; max-width: 380px;
-          background: rgba(25, 18, 21, .9); color: #fff; border-radius: 6px; padding: 7px 10px; font-size: 12px; line-height: 1.4; }
-  .wtip .wt-name { font-weight: 700; }
-  .wtip .wt-crit { font-size: 10.5px; color: rgba(255,255,255,.72); margin-top: 1px; }
-  .wtip .wt-gap { height: 9px; }
+  /* wine card on the chart */
+  .wtip { position: absolute; pointer-events: none; opacity: 0; transition: opacity .1s; z-index: 4; max-width: 340px;
+          background: #fff; color: var(--ink, #231a1d); border: 1px solid var(--line, #eadfe3); border-radius: 10px;
+          box-shadow: 0 6px 22px rgba(60, 20, 35, .16); padding: 10px 12px; font-size: 12.5px; line-height: 1.45; }
+  .wtip.pinned { pointer-events: auto; padding-right: 30px; }
+  .wtip .wt-wine + .wt-wine { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line, #eee); }
+  .wtip .wt-name { display: block; font-weight: 700; color: var(--ink, #231a1d); text-decoration: none; }
+  .wtip a.wt-jump { color: var(--wine); } .wtip a.wt-jump:hover { text-decoration: underline; }
+  .wtip .wt-crit { font-size: 11px; color: var(--muted, #75686c); margin-top: 1px; }
+  .wtip .wt-shop { display: inline-block; margin-top: 6px; font-weight: 600; color: var(--wine); text-decoration: none;
+                   border: 1px solid #ead3dc; background: var(--wine-soft, #f8eef1); border-radius: 7px; padding: 3px 9px; }
+  .wtip .wt-shop:hover { background: #f1dde4; }
+  .wtip .wt-close { position: absolute; top: 4px; right: 4px; border: 0; background: none; color: var(--muted); font-size: 14px;
+                    width: 26px; height: 26px; padding: 0; cursor: pointer; border-radius: 50%; }
+  .wtip .wt-close:hover { background: var(--wine-soft, #f8eef1); color: var(--wine); }
   .tab[hidden], .results-only[hidden], nav.tabs a .dot[hidden], .gear .dot[hidden] { display: none !important; }
   h1 a.home { color: inherit; text-decoration: none; }
   .gear { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-left: 6px;
@@ -212,9 +222,9 @@
   <span class="spacer"></span>
   <!-- @private --><label class="muted small results-only">Run <select id="runSel"></select></label><!-- @/private --><!-- @public<span class="muted small" id="runInfo"></span>@/public -->
   <label class="muted small results-only" title="How each wine's score is worked out for the table, sorting, filters and highlight">Score <select id="scoreMode">
-      <option value="avgCal" selected>Average critic (WS calibrated)</option>
+      <option value="avgCal" selected>Average critic (Wine Spectator calibrated)</option>
       <option value="avgRaw">Average critic</option>
-      <option value="bestCal">Best critic (WS calibrated)</option>
+      <option value="bestCal">Best critic (Wine Spectator calibrated)</option>
       <option value="bestRaw">Best critic</option>
     </select></label>
   <span id="status"></span>
@@ -225,9 +235,7 @@
   <div id="failMsgs"></div>
 
   <section class="panel">
-    <h2>Price per 750 ml vs. score <span class="hint" id="yHint"></span>
-      <span class="hint h-mouse">click a point to highlight it in the table · double-click to open the listing</span>
-      <span class="hint h-touch">tap a point for details</span></h2>
+    <h2>Price vs. score</h2>
     <!-- filters: apply to the chart and the table -->
     <div class="controls filters" id="filters">
       <input type="search" id="q" placeholder="Search wine, region, grape, critic…">
@@ -239,20 +247,19 @@
       <select id="grapeSel" class="f-more"><option value="">All grapes</option></select>
       <label class="f-more">Max $/750ml <input type="number" id="maxPrice" min="0" step="5" inputmode="decimal" style="width:80px"></label>
       <label class="f-more"><input type="checkbox" id="onlyScored"> Critic-scored only</label>
-      <label title="Draws the best-value line on the chart and lists only those wines in the table (no cheaper wine scores higher)"><input type="checkbox" id="showFrontier" checked> Best-value frontier only</label>
+      <label title="Draws the best-value line on the chart and lists only those wines in the table (no cheaper wine scores higher)"><input type="checkbox" id="showFrontier" checked> Show best-value frontier wines</label>
     </div>
     <div class="chartwrap"><canvas id="chart"></canvas></div>
     <div class="lgrow"><label class="lgsel">Color <select id="colorBy" class="mini">
-        <option value="wineType" selected>wine type</option><option value="country">country</option><option value="grape">grape</option><option value="vintage">vintage</option><option value="retailer">shop</option></select></label>
+        <option value="wineType" selected>Wine type</option><option value="country">Country</option><option value="grape">Grape</option><option value="vintage">Vintage</option><option value="retailer">Retailer</option></select></label>
       <span id="colorLegend" class="lgitems"></span></div>
     <div class="lgrow"><label class="lgsel">Shape <select id="shapeBy" class="mini">
-        <option value="country" selected>country</option><option value="retailer">shop</option><option value="wineType">wine type</option><option value="grape">grape</option><option value="vintage">vintage</option></select></label>
+        <option value="wineType">Wine type</option><option value="country" selected>Country</option><option value="grape">Grape</option><option value="vintage">Vintage</option><option value="retailer">Retailer</option></select></label>
       <span id="shapeLegend" class="lgitems"></span></div>
-    <div class="legend"><span id="lgNote"></span></div>
 
     <h3 class="tblhead">Wines <span class="hint" id="countHint"></span>
       <label class="sortby">Sort <select id="sortSel" class="mini">
-        <option value="best">score</option><option value="price">price</option><option value="name">name</option><option value="vintage">vintage</option><option value="retailer">shop</option><option value="criticRank">top critic</option></select></label></h3>
+        <option value="best:desc" selected>Score ▼</option><option value="best:asc">Score ▲</option><option value="price:asc">Price ▲</option><option value="price:desc">Price ▼</option><option value="name:asc">Name ▲</option><option value="name:desc">Name ▼</option></select></label></h3>
     <div class="tablewrap">
       <table id="tbl">
         <thead><tr>
@@ -759,29 +766,64 @@ function frontierOf(points, key) {
   // same wine listed several times (pack sizes / vintages): keep the first of identical name+score
   return out.filter((p, i) => i === 0 || !(p.w.name === out[i - 1].w.name && p.w[key] === out[i - 1].w[key]));
 }
-/** Hover box: for each wine under the cursor — name, price, average/best score, then the critics in small type. */
-function wineTooltip({ chart: c, tooltip: t }) {
-  const wrap = c.canvas.parentNode;
+/** Wine card on the chart: hovering previews it; clicking a point pins it, with a link to the shop and a jump to the table row. */
+function cardHtml(wines, pinned) {
+  return (pinned ? '<button class="wt-close" title="Close" aria-label="Close">✕</button>' : '') + wines.map((w, i) => {
+    const name = `${w.name}${w.vintage && !String(w.name).includes(String(w.vintage)) ? ` ${w.vintage}` : ''}`;
+    const crit = (w.criticScores || []).map(k => `${k.key} ${k.points}${k.key !== 'WS' && k.ws != null ? ` → ${k.ws}` : ''}`).join(' · ');
+    return `<div class="wt-wine">
+      ${pinned ? `<a href="#" class="wt-name wt-jump" data-i="${i}" title="Show this wine in the table">${esc(name)}</a>` : `<div class="wt-name">${esc(name)}</div>`}
+      <div>${esc(w.retailer)}: <b>${fmt$(w.price)}</b>${listedAs(w) ? ` per 750 ml <span class="wt-crit" style="display:inline">(${esc(listedAs(w))})</span>` : ''}</div>
+      <div>${w.avgRaw != null ? `Average score ${w.avgRaw} → ${w.avgCal ?? '—'} (Best ${w.bestRaw} → ${w.bestCal ?? '—'})` : 'No critic scores'}</div>
+      ${crit ? `<div class="wt-crit">${esc(crit)}</div>` : ''}
+      ${pinned && w.url ? `<a class="wt-shop" href="${esc(w.url)}" target="_blank" rel="noopener">Shop at ${esc(w.retailer)} ↗</a>` : ''}
+    </div>`;
+  }).join('');
+}
+function placeCard(el, wrap, cx, cy) {
+  el.style.maxWidth = Math.min(340, wrap.clientWidth - 8) + 'px';
+  const W = wrap.clientWidth, H = wrap.clientHeight, bw = el.offsetWidth, bh = el.offsetHeight;
+  let x = cx + 14; if (x + bw > W) x = cx - bw - 14; x = Math.max(0, Math.min(W - bw, x));   // beside the point, flipped near the right edge
+  let y = cy - bh / 2; y = Math.max(0, Math.min(H - bh, y));
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+}
+function cardEl() {
+  const wrap = $('#chart').parentNode;
   let el = wrap.querySelector('.wtip');
-  if (!el) { el = document.createElement('div'); el.className = 'wtip'; wrap.appendChild(el); }
+  if (!el) {
+    el = document.createElement('div'); el.className = 'wtip'; wrap.appendChild(el);
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.wt-close')) { e.preventDefault(); unpinCard(); return; }
+      const j = e.target.closest('.wt-jump'); if (!j) return;
+      e.preventDefault();
+      const w = (state.cardWines || [])[+j.dataset.i]; if (!w) return;
+      state.highlight = w;
+      const unfilter = $('#showFrontier').checked && !state.frontier.has(w);       // otherwise its row isn't listed
+      if (unfilter) $('#showFrontier').checked = false;
+      state.keepCard = true; renderChart(filtered()); state.keepCard = false;
+      renderTable(filtered(), 'always');
+    });
+  }
+  return { el, wrap };
+}
+function pinCard(wines, cx, cy) {
+  const { el, wrap } = cardEl();
+  state.cardWines = wines; state.cardPinned = true;
+  el.innerHTML = cardHtml(wines, true); el.classList.add('pinned'); el.style.opacity = 1;
+  placeCard(el, wrap, cx, cy);
+}
+function unpinCard() {
+  const { el } = cardEl();
+  state.cardPinned = false; el.classList.remove('pinned'); el.style.opacity = 0;
+}
+function wineTooltip({ chart: c, tooltip: t }) {
+  if (state.cardPinned) return;                               // a clicked card stays put until closed
+  const { el, wrap } = cardEl();
   if (!t.opacity || !t.dataPoints?.length) { el.style.opacity = 0; return; }
   const seen = new Set();
   const wines = t.dataPoints.map(d => d.raw.w).filter(w => !seen.has(w) && seen.add(w));
-  el.innerHTML = wines.map(w => {
-    const name = `${w.name}${w.vintage && !String(w.name).includes(String(w.vintage)) ? ` ${w.vintage}` : ''}`;
-    const crit = (w.criticScores || []).map(k => `${k.key} ${k.points}${k.key !== 'WS' && k.ws != null ? ` → ${k.ws}` : ''}`).join(' · ');
-    return `<div class="wt-name">${esc(name)}</div>
-      <div>${esc(w.retailer)}: ${fmt$(w.price)}${listedAs(w) ? ` per 750 ml <span class="wt-crit" style="display:inline">(${esc(listedAs(w))})</span>` : ''}</div>
-      <div>${w.avgRaw != null ? `Average score ${w.avgRaw} → ${w.avgCal ?? '—'} (Best ${w.bestRaw} → ${w.bestCal ?? '—'})` : 'No critic scores'}</div>
-      ${crit ? `<div class="wt-crit">${esc(crit)}</div>` : ''}`;
-  }).join('<div class="wt-gap"></div>');
-  el.style.opacity = 1;
-  // beside the point; flip to the left / keep inside the chart when near an edge
-  el.style.maxWidth = Math.min(380, wrap.clientWidth - 8) + 'px';
-  const W = wrap.clientWidth, H = wrap.clientHeight, bw = el.offsetWidth, bh = el.offsetHeight;
-  let x = t.caretX + 14; if (x + bw > W) x = t.caretX - bw - 14; x = Math.max(0, x);
-  let y = t.caretY - bh / 2; y = Math.max(0, Math.min(H - bh, y));
-  el.style.left = x + 'px'; el.style.top = y + 'px';
+  el.innerHTML = cardHtml(wines, false); el.style.opacity = 1;
+  placeCard(el, wrap, t.caretX, t.caretY);
 }
 const frontierPlugin = {
   id: 'frontier',
@@ -877,9 +919,8 @@ const setSearchHint = () => { $('#q').placeholder = isNarrow() ? 'Search wines�
 setSearchHint(); window.addEventListener('resize', setSearchHint);
 const isTouch = () => matchMedia('(hover: none)').matches;
 function renderChart(list) {
+  if (state.cardPinned && !state.keepCard) unpinCard();
   const key = state.y;
-  const tap = isTouch() ? 'Tap' : 'Click';
-  $('#lgNote').textContent = `${tap} a color above to hide/show it · grey line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale`;
   // small deterministic jitter so many wines at the same integer score stay visible
   const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((Math.abs(h) % 100) / 100 - 0.5) * 0.4; };   // ±0.2 points
   // x = score, y = price (named fields too, so frontier code doesn't depend on which axis is which)
@@ -928,9 +969,16 @@ function renderChart(list) {
     },
     onClick: (e, els) => {
       if (onPriceAxis(e)) return;                       // handled by the canvas listener below
-      if (els.length) { state.highlight = chart.data.datasets[els[0].datasetIndex].data[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
+      if (!els.length) { if (state.cardPinned) unpinCard(); return; }          // click empty space: close the card
+      const seen = new Set();
+      const wines = els.map(el => chart.data.datasets[el.datasetIndex].data[el.index].w).filter(w => !seen.has(w) && seen.add(w));
+      const m = chart.getDatasetMeta(els[0].datasetIndex).data[els[0].index];
+      state.highlight = wines[0];
+      renderChart(filtered()); renderTable(filtered());
+      const m2 = chart.getDatasetMeta(els[0].datasetIndex).data[els[0].index] || m;
+      pinCard(wines, m2.x, m2.y);
+    },
   };
-  $('#lgNote').textContent = $('#lgNote').textContent.replace(/ · (log|linear) price scale.*$/, ` · ${state.logX ? 'log' : 'linear'} price scale (${isTouch() ? 'tap' : 'click'} the price axis to switch)`);
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
   else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts, plugins: [frontierPlugin] });
   updateFrontierSet();
@@ -939,7 +987,6 @@ function renderChart(list) {
   const cv = $('#chart'), at = (ev) => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
   cv.onmousemove = (ev) => { cv.style.cursor = onPriceAxis(at(ev)) ? 'pointer' : ''; };
   cv.onclick = (ev) => { if (onPriceAxis(at(ev))) { state.logX = !state.logX; renderChart(filtered()); } };
-  $('#chart').ondblclick = () => { if (state.highlight?.url) window.open(state.highlight.url, '_blank'); };
 }
 
 /* ── table ── */
@@ -951,7 +998,8 @@ function renderTable(list, scrollToHl) {
     if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
     return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * dir || (b.best ?? 0) - (a.best ?? 0) || a.price - b.price;
   });
-  if ([...$('#sortSel').options].some(o => o.value === k)) $('#sortSel').value = k;
+  const sv = `${k}:${state.sortAsc ? 'asc' : 'desc'}`;                       // keep the Sort menu in step with header clicks
+  $('#sortSel').value = [...$('#sortSel').options].some(o => o.value === sv) ? sv : '';
   document.querySelectorAll('#tbl th').forEach(th => {
     th.classList.toggle('sorted', th.dataset.k === k); th.classList.toggle('asc', th.dataset.k === k && state.sortAsc);
   });
@@ -976,7 +1024,7 @@ function renderTable(list, scrollToHl) {
     </tr>`;
   }).join('') || `<tr><td colspan="4" class="empty">No wines match these filters.</td></tr>`;
   // on a phone the table is far below the chart, so don't jump away from what was tapped
-  if (scrollToHl && !isNarrow()) document.getElementById('hlrow')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (scrollToHl && (scrollToHl === 'always' || !isNarrow())) document.getElementById('hlrow')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 /* @private *//* ── failures ── */
@@ -1052,8 +1100,8 @@ function drawCalChart() {
 }
 
 /* @/private */function scoreBit(w, k) { const v = w[k] ?? '—'; return k === state.mode ? `<b class="cur">${v}</b>` : v; }
-/* @private */function renderAll() { const l = filtered(); $('#yHint').textContent = `score = ${Y_HINT[state.mode]} (set by Score at the top)`; renderFailMsgs(); renderChart(l); renderTable(l); renderCalibration(); renderFails(); renderSites(); }
-/* @/private *//* @publicfunction renderAll() { const l = filtered(); $('#yHint').textContent = `score = ${Y_HINT[state.mode]} (set by Score at the top)`; renderChart(l); renderTable(l); }
+/* @private */function renderAll() { const l = filtered(); renderFailMsgs(); renderChart(l); renderTable(l); renderCalibration(); renderFails(); renderSites(); }
+/* @/private *//* @publicfunction renderAll() { const l = filtered(); renderChart(l); renderTable(l); }
 @/public */
 /* @private *//* ── search sites editor ── */
 const DEFAULT_SOURCES = [
@@ -1469,7 +1517,7 @@ $('#filterToggle').addEventListener('click', () => {
 $('#filters').addEventListener('change', updateFilterCount);
 $('#filters').addEventListener('input', updateFilterCount);
 $('#sortSel').addEventListener('change', (e) => {
-  const k = e.target.value; state.sortK = k; state.sortAsc = ['name', 'retailer', 'vintage', 'criticRank', 'price'].includes(k);
+  const [k, d] = e.target.value.split(':'); state.sortK = k; state.sortAsc = d === 'asc';
   renderTable(filtered());
 });
 // crossing the phone/desktop width (or rotating a phone) → redraw the chart with that size's labels and dots
