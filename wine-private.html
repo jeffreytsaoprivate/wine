@@ -86,6 +86,12 @@
   nav.tabs a:hover { color: var(--wine); }
   nav.tabs a.active { background: var(--wine-soft); color: var(--wine); border-color: #ead3dc; }
   nav.tabs a .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); margin-left: 5px; vertical-align: 2px; }
+  .chartwrap { position: relative; }
+  .wtip { position: absolute; pointer-events: none; opacity: 0; transition: opacity .1s; z-index: 4; max-width: 380px;
+          background: rgba(25, 18, 21, .9); color: #fff; border-radius: 6px; padding: 7px 10px; font-size: 12px; line-height: 1.4; }
+  .wtip .wt-name { font-weight: 700; }
+  .wtip .wt-crit { font-size: 10.5px; color: rgba(255,255,255,.72); margin-top: 1px; }
+  .wtip .wt-gap { height: 9px; }
   .tab[hidden], .results-only[hidden], nav.tabs a .dot[hidden], .gear .dot[hidden] { display: none !important; }
   h1 a.home { color: inherit; text-decoration: none; }
   .gear { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-left: 6px;
@@ -647,6 +653,29 @@ function frontierOf(points, key) {
   // same wine listed several times (pack sizes / vintages): keep the first of identical name+score
   return out.filter((p, i) => i === 0 || !(p.w.name === out[i - 1].w.name && p.w[key] === out[i - 1].w[key]));
 }
+/** Hover box: for each wine under the cursor — name, price, average/best score, then the critics in small type. */
+function wineTooltip({ chart: c, tooltip: t }) {
+  const wrap = c.canvas.parentNode;
+  let el = wrap.querySelector('.wtip');
+  if (!el) { el = document.createElement('div'); el.className = 'wtip'; wrap.appendChild(el); }
+  if (!t.opacity || !t.dataPoints?.length) { el.style.opacity = 0; return; }
+  const seen = new Set();
+  const wines = t.dataPoints.map(d => d.raw.w).filter(w => !seen.has(w) && seen.add(w));
+  el.innerHTML = wines.map(w => {
+    const name = `${w.name}${w.vintage && !String(w.name).includes(String(w.vintage)) ? ` ${w.vintage}` : ''}`;
+    const crit = (w.criticScores || []).map(k => `${k.key} ${k.points}${k.key !== 'WS' && k.ws != null ? ` → ${k.ws}` : ''}`).join(' · ');
+    return `<div class="wt-name">${esc(name)}</div>
+      <div>${esc(w.retailer)}: ${fmt$(w.price)}${w.sizeMl && w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}</div>
+      <div>${w.avgRaw != null ? `Average score ${w.avgRaw} → ${w.avgCal ?? '—'} (Best ${w.bestRaw} → ${w.bestCal ?? '—'})` : 'No critic scores'}</div>
+      ${crit ? `<div class="wt-crit">${esc(crit)}</div>` : ''}`;
+  }).join('<div class="wt-gap"></div>');
+  el.style.opacity = 1;
+  // beside the point; flip to the left / keep inside the chart when near an edge
+  const W = wrap.clientWidth, H = wrap.clientHeight, bw = el.offsetWidth, bh = el.offsetHeight;
+  let x = t.caretX + 14; if (x + bw > W) x = t.caretX - bw - 14; x = Math.max(0, x);
+  let y = t.caretY - bh / 2; y = Math.max(0, Math.min(H - bh, y));
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+}
 const frontierPlugin = {
   id: 'frontier',
   // thick grey step line through the best-value wines, drawn behind the dots
@@ -782,17 +811,8 @@ function renderChart(list) {
     plugins: {
       legend: { display: true, position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14 },
         onClick: (e, item, legend) => { const c = legend.chart; c.setDatasetVisibility(item.datasetIndex, !c.isDatasetVisible(item.datasetIndex)); c.update(); updateFrontierSet(); renderTable(filtered()); } },
-      // hover box: name, then price, then the score line; each critic's score in smaller type underneath
-      tooltip: { footerFont: { size: 10, weight: 'normal' }, footerColor: 'rgba(255,255,255,.75)', footerMarginTop: 4,
-        callbacks: {
-        title: (items) => items.map(i => `${i.raw.w.name}${i.raw.w.vintage && !String(i.raw.w.name).includes(String(i.raw.w.vintage)) ? ` ${i.raw.w.vintage}` : ''}`),
-        label: (i) => {
-          const w = i.raw.w;
-          return [`${w.retailer}: ${fmt$(w.price)}${w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}`,
-                  w.avgRaw != null ? `Average score ${w.avgRaw} → ${w.avgCal ?? '—'} (Best ${w.bestRaw} → ${w.bestCal ?? '—'})` : 'No critic scores'];
-        },
-        footer: (items) => items.map(i => (i.raw.w.criticScores || []).map(c => `${c.key} ${c.points}${c.key !== 'WS' && c.ws != null ? ` → ${c.ws}` : ''}`).join(' · ')).filter(Boolean),
-      } }
+      // hover box drawn in HTML (wineTooltip) so each wine can have its own small critics line
+      tooltip: { enabled: false, external: wineTooltip }
     },
     onClick: (e, els) => {
       if (onPriceAxis(e)) return;                       // handled by the canvas listener below
