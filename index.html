@@ -35,6 +35,16 @@
   .chartwrap { position: relative; height: 440px; width: 100%; min-width: 0; }
   main, .panel, .cols2 > div { min-width: 0; }   /* lets Chart.js canvases shrink when the window narrows */
   main { grid-template-columns: minmax(0, 1fr); }
+  .lgrow { display: flex; align-items: baseline; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .lgsel { white-space: nowrap; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+  select.mini { font-size: 11px; padding: 1px 4px; height: auto; margin-left: 3px; text-transform: none; letter-spacing: 0; }
+  .lgitems { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .lgi { white-space: nowrap; color: var(--ink, #333); }
+  .lgi i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+  .lgi .glyph { font-weight: 400; color: #666; margin-right: 4px; }
+  .lgi.click { cursor: pointer; user-select: none; } .lgi.click:hover { text-decoration: underline; }
+  .lgi.off { opacity: .35; text-decoration: line-through; }
+  h3.tblhead { margin: 18px 0 6px; font-size: 15px; padding-top: 12px; border-top: 1px solid var(--line, #eee); }
   .legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 6px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
@@ -63,7 +73,10 @@
   .alt { display: block; font-size: 11px; color: var(--muted); font-weight: 400; white-space: nowrap; line-height: 1.35; }
   #calTbl td, #calTbl th { padding: 5px 8px; }
   .calwrap { position: relative; height: 340px; width: 100%; min-width: 0; }
-  tr.hl td { outline: 2px solid var(--wine); outline-offset: -2px; }
+  /* selected row: one outline around the whole row, not each cell */
+  tr.hl td { border-top: 2px solid var(--wine); border-bottom: 2px solid var(--wine); }
+  tr.hl td:first-child { border-left: 2px solid var(--wine); }
+  tr.hl td:last-child { border-right: 2px solid var(--wine); }
   td a { color: var(--wine); text-decoration: none; } td a:hover { text-decoration: underline; }
   .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; background: var(--wine-soft); color: var(--wine); white-space: nowrap; }
   .pill.low { background: #f1eeee; color: var(--muted); }
@@ -148,22 +161,7 @@
   <section class="panel">
     <h2>Price per 750 ml vs. score <span class="hint" id="yHint"></span>
       <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
-    <div class="controls" style="margin:-2px 0 6px">
-      <label>Color by <select id="colorBy">
-        <option value="wineType" selected>wine type</option><option value="country">country</option><option value="grape">grape</option><option value="vintage">vintage</option><option value="retailer">shop</option></select></label>
-      <label>Shape by <select id="shapeBy">
-        <option value="country" selected>country</option><option value="retailer">shop</option><option value="wineType">wine type</option><option value="grape">grape</option><option value="vintage">vintage</option></select></label>
-      <label title="Wines that no cheaper wine beats on score"><input type="checkbox" id="showFrontier" checked> Best-value frontier</label>
-    </div>
-    <div class="chartwrap"><canvas id="chart"></canvas></div>
-    <div class="legend">
-      <span id="shapeLegend"></span>
-      <span id="lgNote"></span>
-    </div>
-  </section>
-
-  <section class="panel">
-    <h2>Wines <span class="hint" id="countHint"></span></h2>
+    <!-- filters: apply to the chart and the table -->
     <div class="controls">
       <input type="search" id="q" placeholder="Search wine, region, grape, critic…" style="min-width:240px">
       <select id="retailer"><option value="">All retailers</option></select>
@@ -173,8 +171,18 @@
       <select id="grapeSel"><option value="">All grapes</option></select>
       <label>Max $/750ml <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
       <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
-      <label title="Wines on the chart's best-value frontier (no cheaper wine scores higher)"><input type="checkbox" id="onlyFrontier" checked> Best-value frontier only</label>
+      <label title="Draws the best-value line on the chart and lists only those wines in the table (no cheaper wine scores higher)"><input type="checkbox" id="showFrontier" checked> Best-value frontier only</label>
     </div>
+    <div class="chartwrap"><canvas id="chart"></canvas></div>
+    <div class="lgrow"><label class="lgsel">Color <select id="colorBy" class="mini">
+        <option value="wineType" selected>wine type</option><option value="country">country</option><option value="grape">grape</option><option value="vintage">vintage</option><option value="retailer">shop</option></select></label>
+      <span id="colorLegend" class="lgitems"></span></div>
+    <div class="lgrow"><label class="lgsel">Shape <select id="shapeBy" class="mini">
+        <option value="country" selected>country</option><option value="retailer">shop</option><option value="wineType">wine type</option><option value="grape">grape</option><option value="vintage">vintage</option></select></label>
+      <span id="shapeLegend" class="lgitems"></span></div>
+    <div class="legend"><span id="lgNote"></span></div>
+
+    <h3 class="tblhead">Wines <span class="hint" id="countHint"></span></h3>
     <div class="tablewrap">
       <table id="tbl">
         <thead><tr>
@@ -481,9 +489,20 @@ function shapeOf(w) {
   return !g ? 'circle' : g.unknown ? UNKNOWN_SHAPE[0] : g.other ? OTHER_SHAPE[0] : SHAPES[i % SHAPES.length][0];
 }
 function renderShapeLegend() {
-  const by = $('#shapeBy').value;
-  $('#shapeLegend').textContent = `Shape = ${FIELD_NAME[by]}: ` + shapeGroups.map((g, i) => `${g.unknown ? UNKNOWN_SHAPE[1] : g.other ? OTHER_SHAPE[1] : SHAPES[i][1]} ${g.name}`).join('   ');
+  $('#shapeLegend').innerHTML = shapeGroups.map((g, i) => `<span class="lgi"><b class="glyph">${g.unknown ? UNKNOWN_SHAPE[1] : g.other ? OTHER_SHAPE[1] : SHAPES[i][1]}</b>${esc(g.name)}</span>`).join('');
 }
+/** Color legend under the chart; click an entry to hide/show those wines (the best-value line and table follow). */
+function renderColorLegend() {
+  if (!chart) return;
+  $('#colorLegend').innerHTML = chart.data.datasets.map((d, i) => `<span class="lgi click${chart.isDatasetVisible(i) ? '' : ' off'}" data-ds="${i}" title="Click to hide/show">
+    <i style="background:${d.swatch}${d.white ? ';box-shadow:inset 0 0 0 1px #a88620' : ''}"></i>${esc(d.label)}</span>`).join('');
+}
+$('#colorLegend').addEventListener('click', (e) => {
+  const it = e.target.closest('[data-ds]'); if (!it || !chart) return;
+  const i = +it.dataset.ds;
+  chart.setDatasetVisibility(i, !chart.isDatasetVisible(i)); chart.update();
+  updateFrontierSet(); renderTable(filtered()); renderColorLegend();
+});
 
 /* ── best-value frontier: wines that no cheaper (or equal-price) wine beats on score; drawn from the visible points ── */
 const onPriceAxis = (e) => { const A = chart && chart.scales.y; return !!A && e.y >= A.top && e.y <= A.bottom && e.x >= A.left && e.x <= A.right; };
@@ -607,7 +626,7 @@ const Y_HINT = { avgCal: 'average critic score, WS-calibrated', avgRaw: 'average
 const Y_LABEL = { avgCal: 'Average critic score, WS-calibrated (points)', avgRaw: 'Average critic score (points)', bestCal: 'Best critic score, WS-calibrated (points)', bestRaw: 'Best critic score (points)' };
 function renderChart(list) {
   const key = state.y;
-  $('#lgNote').textContent = 'Click a color in the chart legend to hide/show it · grey line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale';
+  $('#lgNote').textContent = 'Click a color above to hide/show it · grey line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale';
   // small deterministic jitter so many wines at the same integer score stay visible
   const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((Math.abs(h) % 100) / 100 - 0.5) * 0.4; };   // ±0.2 points
   // x = score, y = price (named fields too, so frontier code doesn't depend on which axis is which)
@@ -627,7 +646,7 @@ function renderChart(list) {
     datasets: groups.map(g => ({ ...g, pts: pts.filter(p => g.test(p.w)) })).filter(g => g.pts.length).map(g => {
       const tp = g.pts;
       return {
-        label: `${g.name} (${tp.length})`, data: tp,
+        label: `${g.name} (${tp.length})`, data: tp, swatch: g.color, white: !!g.white,
         pointStyle: tp.map(p => shapeOf(p.w)),
         pointRadius: tp.map(p => p.w === state.highlight ? 9 : 5),
         pointHoverRadius: 9,
@@ -650,8 +669,7 @@ function renderChart(list) {
             ticks: { callback: (v) => '$' + Math.round(v) }, grid: { color: '#f1eaec' } },
     },
     plugins: {
-      legend: { display: true, position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14 },
-        onClick: (e, item, legend) => { const c = legend.chart; c.setDatasetVisibility(item.datasetIndex, !c.isDatasetVisible(item.datasetIndex)); c.update(); updateFrontierSet(); renderTable(filtered()); } },
+      legend: { display: false },                           // color legend is HTML under the chart (renderColorLegend)
       // hover box drawn in HTML (wineTooltip) so each wine can have its own small critics line
       tooltip: { enabled: false, external: wineTooltip }
     },
@@ -663,6 +681,7 @@ function renderChart(list) {
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
   else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts, plugins: [frontierPlugin] });
   updateFrontierSet();
+  renderColorLegend();
   // click the price axis: log ⇄ linear (Chart.js only reports clicks inside the plot area, so listen on the canvas)
   const cv = $('#chart'), at = (ev) => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
   cv.onmousemove = (ev) => { cv.style.cursor = onPriceAxis(at(ev)) ? 'pointer' : ''; };
@@ -673,7 +692,7 @@ function renderChart(list) {
 /* ── table ── */
 function renderTable(list, scrollToHl) {
   const k = state.sortK, dir = state.sortAsc ? 1 : -1;
-  if ($('#onlyFrontier').checked) list = list.filter(w => state.frontier.has(w));
+  if ($('#showFrontier').checked) list = list.filter(w => state.frontier.has(w));
   const rows = [...list].sort((a, b) => {
     const va = a[k], vb = b[k];
     if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
@@ -720,9 +739,8 @@ function showTab() {
 /* ── events ── */
 ['#q', '#retailer', '#criticSel', '#typeSel', '#countrySel', '#grapeSel', '#onlyScored', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
 $('#colorBy').addEventListener('change', () => renderChart(filtered()));
-$('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); });
+$('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); renderTable(filtered()); });
 $('#shapeBy').addEventListener('change', () => renderChart(filtered()));
-$('#onlyFrontier').addEventListener('change', () => renderTable(filtered()));
 $('#scoreMode').addEventListener('change', (e) => { state.mode = state.y = e.target.value; applyCalibration(); renderAll(); });
 
 document.querySelectorAll('#tbl th').forEach(th => th.addEventListener('click', () => {
