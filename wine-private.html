@@ -782,14 +782,17 @@ function renderChart(list) {
     plugins: {
       legend: { display: true, position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14 },
         onClick: (e, item, legend) => { const c = legend.chart; c.setDatasetVisibility(item.datasetIndex, !c.isDatasetVisible(item.datasetIndex)); c.update(); updateFrontierSet(); renderTable(filtered()); } },
-      tooltip: { callbacks: {
-        title: (items) => items.map(i => `${i.raw.w.name} ${i.raw.w.vintage || ''}`),
+      // hover box: name, then price, then the score line; each critic's score in smaller type underneath
+      tooltip: { footerFont: { size: 10, weight: 'normal' }, footerColor: 'rgba(255,255,255,.75)', footerMarginTop: 4,
+        callbacks: {
+        title: (items) => items.map(i => `${i.raw.w.name}${i.raw.w.vintage && !String(i.raw.w.name).includes(String(i.raw.w.vintage)) ? ` ${i.raw.w.vintage}` : ''}`),
         label: (i) => {
           const w = i.raw.w;
           return [`${w.retailer}: ${fmt$(w.price)}${w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}`,
-                  w.criticScores?.length ? `Critics: ${w.criticScores.map(c => `${c.key} ${c.points}${c.key !== 'WS' && c.ws != null ? ` → ${c.ws}` : ''}`).join(' · ')}` : 'No critic scores',
-                  w.bestRaw != null ? `Best ${w.bestRaw} → ${w.bestCal ?? '—'} · Average ${w.avgRaw} → ${w.avgCal ?? '—'}` : ''].filter(Boolean);
-        } } }
+                  w.avgRaw != null ? `Average score ${w.avgRaw} → ${w.avgCal ?? '—'} (Best ${w.bestRaw} → ${w.bestCal ?? '—'})` : 'No critic scores'];
+        },
+        footer: (items) => items.map(i => (i.raw.w.criticScores || []).map(c => `${c.key} ${c.points}${c.key !== 'WS' && c.ws != null ? ` → ${c.ws}` : ''}`).join(' · ')).filter(Boolean),
+      } }
     },
     onClick: (e, els) => {
       if (onPriceAxis(e)) return;                       // handled by the canvas listener below
