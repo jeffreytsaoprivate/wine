@@ -509,7 +509,9 @@ const frontierPlugin = {
     ctx.font = '600 11px system-ui, sans-serif';
     const placed = [];
     const overlaps = (r) => placed.some(q => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y);
-    for (const p of fr.slice().reverse()) {                       // most expensive (top-right) first
+    const dots = fr.map(q => ({ x: X.getPixelForValue(q.x), y: Y.getPixelForValue(q.y) }));
+    const coversDot = (r) => dots.some(d => d.x > r.x - 9 && d.x < r.x + r.w + 9 && d.y > r.y - 9 && d.y < r.y + r.h + 9);
+    for (const p of fr) {                                          // cheapest (bottom-left) first
       const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
       const nm = p.w.name.replace(/\s+(Tuscany|Piedmont|Napa Valley|Burgundy|Bordeaux|Rh[ôo]ne)[^,]*,.*$/i, '').replace(/,\s*[^,]+$/, '');
       const line1 = nm.length > 19 ? nm.slice(0, 18) + '…' : nm;                        // name only; score and price are in the hover box
@@ -517,20 +519,32 @@ const frontierPlugin = {
       const w = ctx.measureText(line1).width + 10, h = 17;
       const cands = [];
       // always to the lower right of the point (the open space under the frontier), stepping further down/right if taken
-      for (const dy of [6, 24, 42, 60, 78, 96, 114])
-        for (const dx of [8, 40, 80, 120]) cands.push([dx, dy]);
+      // box wholly below and to the right of its point, clear of every frontier dot; further down/right if taken
+      for (const dy of [12, 28, 44, 60, 76, 92, 108, 124])
+        for (const dx of [14, 36, 64, 96, 132]) cands.push([dx, dy, true]);
       // no room below/right (e.g. the cheapest wine sits on the bottom edge): nearest free spot instead
-      for (const dy of [-h - 6, -h - 24, -h - 42]) for (const dx of [8, -w / 2, -w - 8]) cands.push([dx, dy]);
-      for (const dy of [6, 24]) cands.push([-w - 8, dy]);
+      for (const dy of [-h - 10, -h - 28, -h - 46]) for (const dx of [14, -w / 2, -w - 14]) cands.push([dx, dy, false]);
+      for (const dy of [12, 28]) cands.push([-w - 14, dy, false]);
       let r = null;
-      for (const [dx, dy] of cands) {
+      for (const pass of [true, false]) {                         // pass 1: lower-right only, never shifted by the chart edge
+        for (const [dx, dy, lr] of cands) {
+          if (pass && !lr) continue;
+          const x = px + dx, y = py + dy;
+          const t = { x: Math.max(area.left + 2, Math.min(area.right - w - 2, x)), y: Math.max(area.top + 2, Math.min(area.bottom - h - 2, y)), w, h };
+          if (pass && (t.x !== x || t.y !== y)) continue;
+          if (!overlaps(t) && !coversDot(t)) { r = t; break; }
+        }
+        if (r) break;
+      }
+      if (!r) for (const [dx, dy] of cands) {                     // last resort: allow covering a dot rather than dropping the label
         const t = { x: Math.max(area.left + 2, Math.min(area.right - w - 2, px + dx)), y: Math.max(area.top + 2, Math.min(area.bottom - h - 2, py + dy)), w, h };
         if (!overlaps(t)) { r = t; break; }
       }
       if (!r) continue;                                            // no room: skip the label (the point is still on the line)
       placed.push(r);
       ctx.strokeStyle = 'rgba(122,31,61,.55)'; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(Math.max(r.x, Math.min(px, r.x + r.w)), py < r.y ? r.y : r.y + r.h); ctx.stroke();
+      const cx = px <= r.x ? r.x : px >= r.x + r.w ? r.x + r.w : px, cy = py <= r.y ? r.y : py >= r.y + r.h ? r.y + r.h : r.y + r.h / 2;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(cx, cy); ctx.stroke();          // leader to the box's nearest corner
       ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.strokeStyle = '#d9c3cb';
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(r.x, r.y, r.w, r.h, 5) : ctx.rect(r.x, r.y, r.w, r.h); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#231a1d'; ctx.font = '600 10px system-ui, sans-serif'; ctx.fillText(line1, r.x + 5, r.y + 12);
@@ -588,7 +602,7 @@ function renderChart(list) {
       x: { title: { display: true, text: Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } },
       y: state.logX
         ? { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log · click for linear)' },
-            min: pts.length ? Math.min(...pts.map(p => p.y)) / 1.08 : undefined, max: pts.length ? Math.max(...pts.map(p => p.y)) * 1.08 : undefined,
+            min: pts.length ? Math.min(...pts.map(p => p.y)) / 1.4 : undefined,   // room below the cheapest wines for their labels max: pts.length ? Math.max(...pts.map(p => p.y)) * 1.08 : undefined,
             ticks: { autoSkip: true, callback: (v) => [5,10,15,20,30,50,75,100,150,200,300,500,1000,2000,5000].includes(Math.round(v)) ? '$' + Math.round(v) : '' }, grid: { color: '#f1eaec' } }
         : { type: 'linear', title: { display: true, text: 'Price per bottle (USD, linear · click for log)' },
             min: 0, max: pts.length ? (() => { const m = Math.max(...pts.map(p => p.y)) * 1.03, step = m > 400 ? 100 : m > 150 ? 50 : 25; return Math.ceil(m / step) * step; })() : undefined,
