@@ -248,7 +248,7 @@
       <select id="grapeSel" class="f-more"><option value="">All grapes</option></select>
       <label class="f-more">Max $/750ml <input type="number" id="maxPrice" min="0" step="5" inputmode="decimal" style="width:80px"></label>
       <label class="f-more"><input type="checkbox" id="onlyScored"> Critic-scored only</label>
-      <label title="Draws the best-value line on the chart and lists only those wines in the table (no cheaper wine scores higher)"><input type="checkbox" id="showFrontier" checked> Show best-value frontier wines</label>
+      <label title="Circles and labels the best-value wines on the chart and lists only those wines in the table (no cheaper wine scores higher). The grey line is always shown."><input type="checkbox" id="showFrontier" checked> Show best-value frontier wines</label>
     </div>
     <div class="chartwrap"><canvas id="chart"></canvas></div>
     <div class="lgrow"><label class="lgsel">Color <select id="colorBy" class="mini">
@@ -650,9 +650,8 @@ function wineTooltip({ chart: c, tooltip: t }) {
 }
 const frontierPlugin = {
   id: 'frontier',
-  // thick grey step line through the best-value wines, drawn behind the dots
+  // thick grey step line through the best-value wines, drawn behind the dots — always shown
   beforeDatasetsDraw(c) {
-    if (!$('#showFrontier').checked) return;
     const X = c.scales.x, Y = c.scales.y, ctx = c.ctx, area = c.chartArea;
     const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
     const fr = frontierOf(visible, state.y);
