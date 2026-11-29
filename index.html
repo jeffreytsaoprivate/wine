@@ -534,14 +534,11 @@ const frontierPlugin = {
     for (const p of fr.slice().reverse()) {                       // most expensive (top-right) first
       const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
       const nm = p.w.name.replace(/\s+(Tuscany|Piedmont|Napa Valley|Burgundy|Bordeaux|Rh[ôo]ne)[^,]*,.*$/i, '').replace(/,\s*[^,]+$/, '');
-      const line1 = nm.length > 21 ? nm.slice(0, 20) + '…' : nm;                        // ~70% of the old width
-      const line2 = `${p.w[key]} pts${p.w.vintage ? ` · ${p.w.vintage}` : ''}`;
-      const line3 = fmt$(p.price);
-      ctx.font = '600 11px system-ui, sans-serif'; const w1 = ctx.measureText(line1).width;
-      ctx.font = '11px system-ui, sans-serif'; const w2 = Math.max(ctx.measureText(line2).width, ctx.measureText(line3).width);
-      const w = Math.max(w1, w2) + 12, h = 45;
+      const line1 = nm.length > 19 ? nm.slice(0, 18) + '…' : nm;                        // name only; score and price are in the hover box
+      ctx.font = '600 10px system-ui, sans-serif';
+      const w = ctx.measureText(line1).width + 10, h = 17;
       const cands = [];
-      for (const dy of [-h - 10, 10, -h - 42, 42, -h - 74, 74, -h - 106, 106, -h - 138, 138])
+      for (const dy of [-h - 8, 8, -h - 26, 26, -h - 44, 44, -h - 62, 62, -h - 80, 80, -h - 98, 98])
         for (const dx of [-w - 10, 10, -w / 2, -w - 60, 60]) cands.push([dx, dy]);
       let r = null;
       for (const [dx, dy] of cands) {
@@ -554,8 +551,7 @@ const frontierPlugin = {
       ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(Math.max(r.x, Math.min(px, r.x + r.w)), py < r.y ? r.y : r.y + r.h); ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.strokeStyle = '#d9c3cb';
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(r.x, r.y, r.w, r.h, 5) : ctx.rect(r.x, r.y, r.w, r.h); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#231a1d'; ctx.font = '600 11px system-ui, sans-serif'; ctx.fillText(line1, r.x + 6, r.y + 13);
-      ctx.fillStyle = '#75686c'; ctx.font = '11px system-ui, sans-serif'; ctx.fillText(line2, r.x + 6, r.y + 26); ctx.fillText(line3, r.x + 6, r.y + 39);
+      ctx.fillStyle = '#231a1d'; ctx.font = '600 10px system-ui, sans-serif'; ctx.fillText(line1, r.x + 5, r.y + 12);
       ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.strokeStyle = '#7a1f3d'; ctx.lineWidth = 2; ctx.stroke();
     }
     ctx.restore();
@@ -624,8 +620,8 @@ function renderChart(list) {
         label: (i) => {
           const w = i.raw.w;
           return [`${w.retailer}: ${fmt$(w.price)}${w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}`,
-                  w.criticScores?.length ? `Critics: ${w.criticScores.map(c => `${c.key} ${c.points}${c.key !== 'WS' && c.ws != null ? ` (≈WS ${c.ws})` : ''}`).join(' · ')}` : 'No critic scores',
-                  w.bestRaw != null ? `Best ${w.bestRaw} (WS-cal ${w.bestCal ?? '—'}) · average ${w.avgRaw} (WS-cal ${w.avgCal ?? '—'})` : ''].filter(Boolean);
+                  w.criticScores?.length ? `Critics: ${w.criticScores.map(c => `${c.key} ${c.points}${c.key !== 'WS' && c.ws != null ? ` → ${c.ws}` : ''}`).join(' · ')}` : 'No critic scores',
+                  w.bestRaw != null ? `Best ${w.bestRaw} → ${w.bestCal ?? '—'} · Average ${w.avgRaw} → ${w.avgCal ?? '—'}` : ''].filter(Boolean);
         } } }
     },
     onClick: (e, els) => {
