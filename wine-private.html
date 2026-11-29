@@ -766,17 +766,17 @@ function frontierOf(points, key) {
   // same wine listed several times (pack sizes / vintages): keep the first of identical name+score
   return out.filter((p, i) => i === 0 || !(p.w.name === out[i - 1].w.name && p.w[key] === out[i - 1].w[key]));
 }
-/** Wine card on the chart: hovering previews it; clicking a point pins it, with a link to the shop and a jump to the table row. */
+/** Wine card on the chart — the same card on hover and on click; clicking a point pins it so its links can be used. */
 function cardHtml(wines, pinned) {
   return (pinned ? '<button class="wt-close" title="Close" aria-label="Close">✕</button>' : '') + wines.map((w, i) => {
     const name = `${w.name}${w.vintage && !String(w.name).includes(String(w.vintage)) ? ` ${w.vintage}` : ''}`;
     const crit = (w.criticScores || []).map(k => `${k.key} ${k.points}${k.key !== 'WS' && k.ws != null ? ` → ${k.ws}` : ''}`).join(' · ');
     return `<div class="wt-wine">
-      ${pinned ? `<a href="#" class="wt-name wt-jump" data-i="${i}" title="Show this wine in the table">${esc(name)}</a>` : `<div class="wt-name">${esc(name)}</div>`}
+      <a href="#" class="wt-name wt-jump" data-i="${i}" title="Show this wine in the table">${esc(name)}</a>
       <div>${esc(w.retailer)}: <b>${fmt$(w.price)}</b>${listedAs(w) ? ` per 750 ml <span class="wt-crit" style="display:inline">(${esc(listedAs(w))})</span>` : ''}</div>
       <div>${w.avgRaw != null ? `Average score ${w.avgRaw} → ${w.avgCal ?? '—'} (Best ${w.bestRaw} → ${w.bestCal ?? '—'})` : 'No critic scores'}</div>
       ${crit ? `<div class="wt-crit">${esc(crit)}</div>` : ''}
-      ${pinned && w.url ? `<a class="wt-shop" href="${esc(w.url)}" target="_blank" rel="noopener">Shop at ${esc(w.retailer)} ↗</a>` : ''}
+      ${w.url ? `<a class="wt-shop" href="${esc(w.url)}" target="_blank" rel="noopener">Shop at ${esc(w.retailer)} ↗</a>` : ''}
     </div>`;
   }).join('');
 }
@@ -1091,7 +1091,11 @@ function drawCalChart() {
   const opts = { responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
     scales: { x: { type: 'linear', min: lo, max: hi, title: { display: true, text: `${CRITIC_NAMES[c.key] || c.key} score` } },
               y: { min: lo, max: hi, title: { display: true, text: 'Wine Spectator score' } } },
-    plugins: { legend: { display: false }, tooltip: { callbacks: {
+    plugins: { legend: { display: false }, tooltip: {
+      // same white card look as the main chart
+      backgroundColor: '#fff', titleColor: '#231a1d', bodyColor: '#231a1d', borderColor: '#eadfe3', borderWidth: 1,
+      padding: 10, cornerRadius: 10, displayColors: false, titleFont: { weight: 'bold' },
+      callbacks: {
       title: (items) => items.map(i => i.raw.w ? `${i.raw.w.name} ${i.raw.w.vintage || ''}` : (i.dataset.label === 'fit' ? `${c.key} ${i.raw.x.toFixed(1)} → WS ${i.raw.y.toFixed(1)}` : '')),
       label: (i) => i.raw.w ? `${c.key} ${Math.round(i.raw.x)} · WS ${Math.round(i.raw.y)}` : '' } } } };
   if (calChart) { calChart.data = data; calChart.options = opts; calChart.update(); }
