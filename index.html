@@ -137,6 +137,73 @@
   pre.snip { background: #f7f2f4; padding: 8px 10px; border-radius: 8px; font: 11px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-height: 240px; overflow: auto; margin: 6px 0 0; }
   td.ok { color: var(--good); font-weight: 600; } td.fail { color: var(--bad); font-weight: 600; }
   .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-all; }
+  /* ── layout for every screen size ── */
+  header, main { max-width: 1680px; margin-left: auto; margin-right: auto; }        /* big monitors: don't stretch rows across 2000+ px */
+  .chartwrap { height: clamp(340px, 58vh, 720px); }
+  .panel h2 { flex-wrap: wrap; row-gap: 2px; }
+  .h-touch { display: none; }
+  @media (hover: none) { .h-mouse { display: none; } .h-touch { display: inline; } }
+  .f-toggle { display: none; }
+  .filters #q { flex: 1 1 220px; max-width: 340px; }
+  .tblhead { display: flex; align-items: baseline; gap: 10px; }
+  .sortby { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  #tbl .c-price .shop { white-space: nowrap; }
+  #tbl .c-crit { min-width: 160px; }
+  @media (max-width: 1000px) {                                                      /* tablet */
+    header { padding: 14px 18px 8px; } main { padding: 0 18px 32px; }
+    #tbl .alt { font-size: 10.5px; }
+  }
+  @media (max-width: 720px) {                                                       /* phone */
+    body { font-size: 15px; }
+    header { padding: 10px 12px 6px; gap: 8px 10px; }
+    h1 { font-size: 19px; }
+    header #runInfo, header #status { order: 9; font-size: 12px; } header #runInfo { flex: 1 1 auto; }
+    header label.muted.small { font-size: 0; }                                      /* hide the "Run"/"Score" word, keep the menu */
+    main { padding: 0 8px 24px; gap: 10px; }
+    .panel { padding: 12px 10px; border-radius: 10px; }
+    .panel h2 { font-size: 15px; } .panel h2 .hint { flex-basis: 100%; }
+    select, input[type=search], input[type=number], button, label.btn { font-size: 16px; padding: 8px 10px; }   /* 16px: iPhone won't zoom on focus */
+    select.mini { font-size: 14px; padding: 3px 6px; }
+    .filters { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .filters #q { grid-column: 1; min-width: 0; width: 100%; }
+    .filters .f-toggle { display: block; grid-column: 2; }
+    .filters .f-more { display: none; }
+    .filters.open .f-more { display: block; width: 100%; }
+    .filters.open label.f-more { display: flex; }
+    .filters.open select.f-more { grid-column: span 1; }
+    .filters > label:not(.f-more) { grid-column: 1 / -1; }
+    .chartwrap { height: min(72vh, 500px); }
+    .lgrow { flex-wrap: wrap; row-gap: 4px; }
+    .lgitems { gap: 4px 10px; }
+    .legend { font-size: 11px; }
+    /* table → one card per wine */
+    .tablewrap { max-height: none; overflow: visible; }
+    #tbl thead { display: none; }
+    #tbl, #tbl tbody { display: block; }
+    #tbl tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+    #tbl td { display: block; padding: 0; border: 0 !important; background: none !important; box-shadow: none !important; }
+    #tbl td.c-wine { grid-column: 1 / -1; }
+    #tbl td.c-price { text-align: left; }
+    #tbl td.c-price .pr { font-size: 16px; }
+    #tbl td.c-score { text-align: right; }
+    #tbl td.c-crit { grid-column: 1 / -1; min-width: 0; }
+    #tbl td.empty { grid-column: 1 / -1; }
+    #tbl tr.frontier { background: #fbeef2; box-shadow: inset 3px 0 0 var(--wine); }
+    #tbl tr.hl { outline: 2px solid var(--wine); outline-offset: -2px; }
+    th { position: static; }
+    /* settings & debug */
+    .form { grid-template-columns: 1fr; gap: 6px; }
+    .form > label { padding-top: 10px; }
+    .kv { grid-template-columns: 1fr; } .kv dt { margin-top: 6px; }
+    .tab:not(#tab-results) table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    #sites input[type=text], #sites input[type=url], #sites select, #sites input[type=number] { min-width: 90px; font-size: 16px; }
+    .calwrap { height: 280px; }
+    .gear { width: 40px; height: 40px; }
+    .savebar { bottom: 6px !important; padding: 8px 10px; }
+    .savebar .bar { gap: 6px; } .savebar .spacer { display: none; }
+    .savebar #sitesMsg, .savebar #authInfo { flex-basis: 100%; font-size: 12px; }
+    .savebar button { flex: 1; }
+  }
   .crash { background: #fdecea; border: 1px solid #f5c2bd; color: #7d1c14; border-radius: 10px; padding: 10px 14px; white-space: pre-wrap; font: 12px ui-monospace, Consolas, monospace; }
 </style>
 </head>
@@ -160,17 +227,19 @@
 
   <section class="panel">
     <h2>Price per 750 ml vs. score <span class="hint" id="yHint"></span>
-      <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
+      <span class="hint h-mouse">click a point to highlight it in the table · double-click to open the listing</span>
+      <span class="hint h-touch">tap a point for details</span></h2>
     <!-- filters: apply to the chart and the table -->
-    <div class="controls">
-      <input type="search" id="q" placeholder="Search wine, region, grape, critic…" style="min-width:240px">
-      <select id="retailer"><option value="">All retailers</option></select>
-      <select id="criticSel"><option value="">Any critic</option></select>
-      <select id="typeSel"><option value="">All types</option></select>
-      <select id="countrySel"><option value="">All countries</option></select>
-      <select id="grapeSel"><option value="">All grapes</option></select>
-      <label>Max $/750ml <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
-      <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
+    <div class="controls filters" id="filters">
+      <input type="search" id="q" placeholder="Search wine, region, grape, critic…">
+      <button type="button" id="filterToggle" class="f-toggle" aria-expanded="false">Filters <span id="filterCount"></span> ▾</button>
+      <select id="retailer" class="f-more"><option value="">All retailers</option></select>
+      <select id="criticSel" class="f-more"><option value="">Any critic</option></select>
+      <select id="typeSel" class="f-more"><option value="">All types</option></select>
+      <select id="countrySel" class="f-more"><option value="">All countries</option></select>
+      <select id="grapeSel" class="f-more"><option value="">All grapes</option></select>
+      <label class="f-more">Max $/750ml <input type="number" id="maxPrice" min="0" step="5" inputmode="decimal" style="width:80px"></label>
+      <label class="f-more"><input type="checkbox" id="onlyScored"> Critic-scored only</label>
       <label title="Draws the best-value line on the chart and lists only those wines in the table (no cheaper wine scores higher)"><input type="checkbox" id="showFrontier" checked> Best-value frontier only</label>
     </div>
     <div class="chartwrap"><canvas id="chart"></canvas></div>
@@ -182,13 +251,13 @@
       <span id="shapeLegend" class="lgitems"></span></div>
     <div class="legend"><span id="lgNote"></span></div>
 
-    <h3 class="tblhead">Wines <span class="hint" id="countHint"></span></h3>
+    <h3 class="tblhead">Wines <span class="hint" id="countHint"></span>
+      <label class="sortby">Sort <select id="sortSel" class="mini">
+        <option value="best">score</option><option value="price">price</option><option value="name">name</option><option value="vintage">vintage</option><option value="retailer">shop</option><option value="criticRank">top critic</option></select></label></h3>
     <div class="tablewrap">
       <table id="tbl">
         <thead><tr>
           <th data-k="name">Wine</th>
-          <th data-k="vintage">Vintage</th>
-          <th data-k="retailer">Retailer</th>
           <th data-k="price" class="num" title="Price of 750 ml: half bottles, magnums, cans and multi-packs are converted">Price/750ml</th>
           <th data-k="best" class="num sorted" id="bestHdr" title="Interpretation chosen in the Score menu at the top">Score</th>
           <th data-k="criticRank">Critics <span class="muted" style="font-weight:400">(most respected first · raw → WS-calibrated)</span></th>
@@ -531,6 +600,7 @@ function wineTooltip({ chart: c, tooltip: t }) {
   }).join('<div class="wt-gap"></div>');
   el.style.opacity = 1;
   // beside the point; flip to the left / keep inside the chart when near an edge
+  el.style.maxWidth = Math.min(380, wrap.clientWidth - 8) + 'px';
   const W = wrap.clientWidth, H = wrap.clientHeight, bw = el.offsetWidth, bh = el.offsetHeight;
   let x = t.caretX + 14; if (x + bw > W) x = t.caretX - bw - 14; x = Math.max(0, x);
   let y = t.caretY - bh / 2; y = Math.max(0, Math.min(H - bh, y));
@@ -574,8 +644,9 @@ const frontierPlugin = {
     for (const p of fr) {                                          // cheapest (bottom-left) first
       const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
       const nm = p.w.name.replace(/\s+(Tuscany|Piedmont|Napa Valley|Burgundy|Bordeaux|Rh[ôo]ne)[^,]*,.*$/i, '').replace(/,\s*[^,]+$/, '');
-      const line1 = nm.length > 19 ? nm.slice(0, 18) + '…' : nm;                        // name only; score and price are in the hover box
-      ctx.font = '600 10px system-ui, sans-serif';
+      const nar = (area.right - area.left) < 520, cut = nar ? 14 : 19;                // narrow chart (phone): shorter, smaller labels
+      const line1 = nm.length > cut ? nm.slice(0, cut - 1) + '…' : nm;                // name only; score and price are in the hover box
+      ctx.font = `600 ${nar ? 9 : 10}px system-ui, sans-serif`;
       const w = ctx.measureText(line1).width + 10, h = 17;
       const cands = [];
       // always to the lower right of the point (the open space under the frontier), stepping further down/right if taken
@@ -607,7 +678,7 @@ const frontierPlugin = {
       ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(cx, cy); ctx.stroke();          // leader to the box's nearest corner
       ctx.fillStyle = 'rgba(255,255,255,.94)'; ctx.strokeStyle = '#d9c3cb';
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(r.x, r.y, r.w, r.h, 5) : ctx.rect(r.x, r.y, r.w, r.h); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#231a1d'; ctx.font = '600 10px system-ui, sans-serif'; ctx.fillText(line1, r.x + 5, r.y + 12);
+      ctx.fillStyle = '#231a1d'; ctx.font = `600 ${nar ? 9 : 10}px system-ui, sans-serif`; ctx.fillText(line1, r.x + 5, r.y + 12);
       ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.strokeStyle = '#7a1f3d'; ctx.lineWidth = 2; ctx.stroke();
     }
     ctx.restore();
@@ -624,9 +695,14 @@ function updateFrontierSet() {
 
 const Y_HINT = { avgCal: 'average critic score, WS-calibrated', avgRaw: 'average critic score', bestCal: 'best critic score, WS-calibrated', bestRaw: 'best critic score' };
 const Y_LABEL = { avgCal: 'Average critic score, WS-calibrated (points)', avgRaw: 'Average critic score (points)', bestCal: 'Best critic score, WS-calibrated (points)', bestRaw: 'Best critic score (points)' };
+const isNarrow = () => window.innerWidth <= 720;
+const setSearchHint = () => { $('#q').placeholder = isNarrow() ? 'Search wines…' : 'Search wine, region, grape, critic…'; };
+setSearchHint(); window.addEventListener('resize', setSearchHint);
+const isTouch = () => matchMedia('(hover: none)').matches;
 function renderChart(list) {
   const key = state.y;
-  $('#lgNote').textContent = 'Click a color above to hide/show it · grey line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale';
+  const tap = isTouch() ? 'Tap' : 'Click';
+  $('#lgNote').textContent = `${tap} a color above to hide/show it · grey line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale`;
   // small deterministic jitter so many wines at the same integer score stay visible
   const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((Math.abs(h) % 100) / 100 - 0.5) * 0.4; };   // ±0.2 points
   // x = score, y = price (named fields too, so frontier code doesn't depend on which axis is which)
@@ -648,7 +724,7 @@ function renderChart(list) {
       return {
         label: `${g.name} (${tp.length})`, data: tp, swatch: g.color, white: !!g.white,
         pointStyle: tp.map(p => shapeOf(p.w)),
-        pointRadius: tp.map(p => p.w === state.highlight ? 9 : 5),
+        pointRadius: tp.map(p => p.w === state.highlight ? 9 : isNarrow() ? 4 : 5),
         pointHoverRadius: 9,
         backgroundColor: g.color + (g.white ? 'e6' : 'c8'),
         borderColor: tp.map(p => p.w === state.highlight ? '#111' : g.white ? '#a88620' : g.color),
@@ -659,12 +735,12 @@ function renderChart(list) {
   const opts = {
     responsive: true, maintainAspectRatio: false, animation: false,
     scales: {
-      x: { title: { display: true, text: Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } },
+      x: { title: { display: true, text: isNarrow() ? Y_HINT[key].replace(/^./, c => c.toUpperCase()) : Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } },
       y: state.logX
-        ? { type: 'logarithmic', title: { display: true, text: 'Price per 750 ml (USD, log · click for linear)' },
+        ? { type: 'logarithmic', title: { display: true, text: (isNarrow() ? '$ per 750 ml (log)' : `Price per 750 ml (USD, log · ${isTouch() ? 'tap' : 'click'} for linear)`) },
             min: pts.length ? Math.min(...pts.map(p => p.y)) / 1.4 : undefined,   // room below the cheapest wines for their labels max: pts.length ? Math.max(...pts.map(p => p.y)) * 1.08 : undefined,
             ticks: { autoSkip: true, callback: (v) => [5,10,15,20,30,50,75,100,150,200,300,500,1000,2000,5000].includes(Math.round(v)) ? '$' + Math.round(v) : '' }, grid: { color: '#f1eaec' } }
-        : { type: 'linear', title: { display: true, text: 'Price per 750 ml (USD, linear · click for log)' },
+        : { type: 'linear', title: { display: true, text: (isNarrow() ? '$ per 750 ml (linear)' : `Price per 750 ml (USD, linear · ${isTouch() ? 'tap' : 'click'} for log)`) },
             min: 0, max: pts.length ? (() => { const m = Math.max(...pts.map(p => p.y)) * 1.03, step = m > 400 ? 100 : m > 150 ? 50 : 25; return Math.ceil(m / step) * step; })() : undefined,
             ticks: { callback: (v) => '$' + Math.round(v) }, grid: { color: '#f1eaec' } },
     },
@@ -677,7 +753,7 @@ function renderChart(list) {
       if (onPriceAxis(e)) return;                       // handled by the canvas listener below
       if (els.length) { state.highlight = chart.data.datasets[els[0].datasetIndex].data[els[0].index].w; renderTable(filtered(), true); renderChart(filtered()); } },
   };
-  $('#lgNote').textContent = $('#lgNote').textContent.replace(/ · (log|linear) price scale.*$/, ` · ${state.logX ? 'log' : 'linear'} price scale (click the price axis to switch)`);
+  $('#lgNote').textContent = $('#lgNote').textContent.replace(/ · (log|linear) price scale.*$/, ` · ${state.logX ? 'log' : 'linear'} price scale (${isTouch() ? 'tap' : 'click'} the price axis to switch)`);
   if (chart) { chart.data = data; chart.options = opts; chart.update(); }
   else chart = new Chart($('#chart'), { type: 'scatter', data, options: opts, plugins: [frontierPlugin] });
   updateFrontierSet();
@@ -698,6 +774,7 @@ function renderTable(list, scrollToHl) {
     if (va == null && vb == null) return 0; if (va == null) return 1; if (vb == null) return -1;
     return (typeof va === 'string' ? va.localeCompare(vb) : va - vb) * dir || (b.best ?? 0) - (a.best ?? 0) || a.price - b.price;
   });
+  if ([...$('#sortSel').options].some(o => o.value === k)) $('#sortSel').value = k;
   document.querySelectorAll('#tbl th').forEach(th => {
     th.classList.toggle('sorted', th.dataset.k === k); th.classList.toggle('asc', th.dataset.k === k && state.sortAsc);
   });
@@ -712,18 +789,17 @@ function renderTable(list, scrollToHl) {
       return `<span class="crit ${TIER1.has(c.key) ? 'tier1' : ''}" title="${esc(c.name)}: ${esc(c.raw || '')}">${esc(c.key)} ${raw}${cal}</span>`;
     }).join('');
     return `<tr class="${cls}" ${w === state.highlight ? 'id="hlrow"' : ''}>
-      <td><span class="tdot" style="background:${TYPE_COLOR[w.wineType] || '#ccc'}" title="${esc(TYPE_NAME[w.wineType] || '')}"></span><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
+      <td class="c-wine"><span class="tdot" style="background:${TYPE_COLOR[w.wineType] || '#ccc'}" title="${esc(TYPE_NAME[w.wineType] || '')}"></span><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>${w.vintage && !String(w.name).includes(String(w.vintage)) ? ` <span class="muted">${esc(w.vintage)}</span>` : ''}
         ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}
         ${state.frontier.has(w) ? '<span class="frtag" title="On the best-value frontier: no cheaper wine scores higher">best value</span>' : ''}
         ${w.grape || w.country ? `<span class="sub2">${esc([w.grape, w.country].filter(Boolean).join(' · '))}</span>` : ''}</td>
-      <td>${esc(w.vintage || '')}</td>
-      <td>${esc(w.retailer)}</td>
-      <td class="num">${fmt$(w.price)}${listedAs(w) ? `<div class="muted small" style="white-space:nowrap" title="What the shop charges; the price above is for 750 ml">${esc(listedAs(w))}</div>` : ''}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
-      <td class="num">${w.best != null ? `<span class="score">${w.best}</span><span class="alt" title="raw score → Wine Spectator-calibrated score">best ${scoreBit(w, 'bestRaw')} → ${scoreBit(w, 'bestCal')}<br>avg ${scoreBit(w, 'avgRaw')} → ${scoreBit(w, 'avgCal')}</span>` : '<span class="muted">—</span>'}</td>
-      <td>${crit || '<span class="muted small">none published</span>'}</td>
+      <td class="num c-price"><b class="pr">${fmt$(w.price)}</b><div class="muted small shop">${esc(w.retailer)}</div>${listedAs(w) ? `<div class="muted small" style="white-space:nowrap" title="What the shop charges; the price above is for 750 ml">${esc(listedAs(w))}</div>` : ''}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
+      <td class="num c-score">${w.best != null ? `<span class="score">${w.best}</span><span class="alt" title="raw score → Wine Spectator-calibrated score">best ${scoreBit(w, 'bestRaw')} → ${scoreBit(w, 'bestCal')}<br>avg ${scoreBit(w, 'avgRaw')} → ${scoreBit(w, 'avgCal')}</span>` : '<span class="muted">—</span>'}</td>
+      <td class="c-crit">${crit || '<span class="muted small">none published</span>'}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="6" class="empty">No wines match these filters.</td></tr>`;
-  if (scrollToHl) document.getElementById('hlrow')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }).join('') || `<tr><td colspan="4" class="empty">No wines match these filters.</td></tr>`;
+  // on a phone the table is far below the chart, so don't jump away from what was tapped
+  if (scrollToHl && !isNarrow()) document.getElementById('hlrow')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 function scoreBit(w, k) { const v = w[k] ?? '—'; return k === state.mode ? `<b class="cur">${v}</b>` : v; }
@@ -739,6 +815,24 @@ function showTab() {
 /* ── events ── */
 ['#q', '#retailer', '#criticSel', '#typeSel', '#countrySel', '#grapeSel', '#onlyScored', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
 $('#colorBy').addEventListener('change', () => renderChart(filtered()));
+// phone: the less-used filters fold under a "Filters" button; the count shows how many are set
+function updateFilterCount() {
+  const n = ['#retailer', '#criticSel', '#typeSel', '#countrySel', '#grapeSel'].filter(id => $(id).value).length + ($('#maxPrice').value ? 1 : 0) + ($('#onlyScored').checked ? 1 : 0);
+  $('#filterCount').textContent = n ? `(${n})` : '';
+}
+$('#filterToggle').addEventListener('click', () => {
+  const open = $('#filters').classList.toggle('open');
+  $('#filterToggle').setAttribute('aria-expanded', open);
+});
+$('#filters').addEventListener('change', updateFilterCount);
+$('#filters').addEventListener('input', updateFilterCount);
+$('#sortSel').addEventListener('change', (e) => {
+  const k = e.target.value; state.sortK = k; state.sortAsc = ['name', 'retailer', 'vintage', 'criticRank', 'price'].includes(k);
+  renderTable(filtered());
+});
+// crossing the phone/desktop width (or rotating a phone) → redraw the chart with that size's labels and dots
+let wasNarrow = isNarrow(), rsT;
+window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { if (isNarrow() !== wasNarrow) { wasNarrow = isNarrow(); if (state.wines.length) renderChart(filtered()); } }, 150); });
 $('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); renderTable(filtered()); });
 $('#shapeBy').addEventListener('change', () => renderChart(filtered()));
 $('#scoreMode').addEventListener('change', (e) => { state.mode = state.y = e.target.value; applyCalibration(); renderAll(); });
