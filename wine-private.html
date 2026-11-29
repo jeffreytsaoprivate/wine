@@ -741,21 +741,30 @@ function shapeOf(w) {
   const g = shapeGroups[i];
   return !g ? 'circle' : g.unknown ? UNKNOWN_SHAPE[0] : g.other ? OTHER_SHAPE[0] : SHAPES[i % SHAPES.length][0];
 }
+/** Groups switched off in the Color / Shape legends; forgotten when that menu changes to another field. */
+function hiddenSet(kind, by) {
+  state.hidden = state.hidden || {};
+  if (!state.hidden[kind] || state.hidden[kind].by !== by) state.hidden[kind] = { by, set: new Set() };
+  return state.hidden[kind].set;
+}
 function renderShapeLegend() {
-  $('#shapeLegend').innerHTML = shapeGroups.map((g, i) => `<span class="lgi"><b class="glyph">${g.unknown ? UNKNOWN_SHAPE[1] : g.other ? OTHER_SHAPE[1] : SHAPES[i][1]}</b>${esc(g.name)}</span>`).join('');
+  const hs = hiddenSet('shape', $('#shapeBy').value);
+  $('#shapeLegend').innerHTML = shapeGroups.filter(g => g.n).map(g => `<span class="lgi click${hs.has(g.name) ? ' off' : ''}" data-g="${esc(g.name)}" title="Click to hide/show these wines in the chart and table">
+    <b class="glyph">${g.unknown ? UNKNOWN_SHAPE[1] : g.other ? OTHER_SHAPE[1] : SHAPES[shapeGroups.indexOf(g)][1]}</b>${esc(g.name)} (${g.n})</span>`).join('');
 }
 /** Color legend under the chart; click an entry to hide/show those wines (the best-value line and table follow). */
 function renderColorLegend() {
-  if (!chart) return;
-  $('#colorLegend').innerHTML = chart.data.datasets.map((d, i) => `<span class="lgi click${chart.isDatasetVisible(i) ? '' : ' off'}" data-ds="${i}" title="Click to hide/show">
-    <i style="background:${d.swatch}${d.white ? ';box-shadow:inset 0 0 0 1px #a88620' : ''}"></i>${esc(d.label)}</span>`).join('');
+  const hc = hiddenSet('color', $('#colorBy').value);
+  $('#colorLegend').innerHTML = (state.colorGroups || []).map(g => `<span class="lgi click${hc.has(g.name) ? ' off' : ''}" data-g="${esc(g.name)}" title="Click to hide/show these wines in the chart and table">
+    <i style="background:${g.color}${g.white ? ';box-shadow:inset 0 0 0 1px #a88620' : ''}"></i>${esc(g.name)} (${g.n})</span>`).join('');
 }
-$('#colorLegend').addEventListener('click', (e) => {
-  const it = e.target.closest('[data-ds]'); if (!it || !chart) return;
-  const i = +it.dataset.ds;
-  chart.setDatasetVisibility(i, !chart.isDatasetVisible(i)); chart.update();
-  updateFrontierSet(); renderTable(filtered()); renderColorLegend();
-});
+function toggleGroup(kind, by, name) {
+  const set = hiddenSet(kind, by);
+  set.has(name) ? set.delete(name) : set.add(name);
+  renderChart(filtered()); renderTable(filtered());
+}
+$('#colorLegend').addEventListener('click', (e) => { const it = e.target.closest('[data-g]'); if (it) toggleGroup('color', $('#colorBy').value, it.dataset.g); });
+$('#shapeLegend').addEventListener('click', (e) => { const it = e.target.closest('[data-g]'); if (it) toggleGroup('shape', $('#shapeBy').value, it.dataset.g); });
 
 /* ── best-value frontier: wines that no cheaper (or equal-price) wine beats on score; drawn from the visible points ── */
 const onPriceAxis = (e) => { const A = chart && chart.scales.y; return !!A && e.y >= A.top && e.y <= A.bottom && e.x >= A.left && e.x <= A.right; };
@@ -934,12 +943,18 @@ function renderChart(list) {
   if (by === 'wineType') groups = TYPES.filter(([k]) => pts.some(p => p.w.wineType === k)).map(([k, n, c]) => ({ name: n, color: c, test: (w) => w.wineType === k, white: k === 'white' }));
   else groups = groupsFor(by, pts, 8).map((g, i) => ({ ...g, color: g.unknown ? '#dcd6d8' : g.other ? '#b8b0b3' : (by === 'vintage' ? VPAL : PAL)[i] }));
   shapeGroups = groupsFor($('#shapeBy').value, pts, SHAPES.length);
+  // groups switched off in the legends: hidden from the chart, the best-value line and the table
+  const hc = hiddenSet('color', by), hs = hiddenSet('shape', $('#shapeBy').value);
+  state.colorGroups = groups.map(g => ({ ...g, n: pts.filter(p => g.test(p.w)).length })).filter(g => g.n);
+  shapeGroups.forEach(g => { g.n = pts.filter(p => g.test(p.w)).length; });
+  state.isShown = (w) => !state.colorGroups.some(g => hc.has(g.name) && g.test(w)) && !shapeGroups.some(g => hs.has(g.name) && g.test(w));
+  const shown = pts.filter(p => state.isShown(p.w));
   renderShapeLegend();
   const data = {
-    datasets: groups.map(g => ({ ...g, pts: pts.filter(p => g.test(p.w)) })).filter(g => g.pts.length).map(g => {
+    datasets: groups.map(g => ({ ...g, pts: shown.filter(p => g.test(p.w)) })).filter(g => g.pts.length).map(g => {
       const tp = g.pts;
       return {
-        label: `${g.name} (${tp.length})`, data: tp, swatch: g.color, white: !!g.white,
+        label: g.name, data: tp, swatch: g.color, white: !!g.white,
         pointStyle: tp.map(p => shapeOf(p.w)),
         pointRadius: tp.map(p => p.w === state.highlight ? 9 : isNarrow() ? 4 : 5),
         pointHoverRadius: 9,
@@ -991,6 +1006,7 @@ function renderChart(list) {
 /* ── table ── */
 function renderTable(list, scrollToHl) {
   const k = state.sortK, dir = state.sortAsc ? 1 : -1;
+  if (state.isShown) list = list.filter(state.isShown);                    // groups switched off in the Color / Shape legends
   if ($('#showFrontier').checked) list = list.filter(w => state.frontier.has(w));
   const rows = [...list].sort((a, b) => {
     const va = a[k], vb = b[k];
@@ -1507,7 +1523,7 @@ $('#dbgFile').addEventListener('change', async (e) => {
 
 /* @/private *//* ── events ── */
 ['#q', '#retailer', '#criticSel', '#typeSel', '#countrySel', '#grapeSel', '#onlyScored', '#maxPrice'].forEach(s => $(s).addEventListener('input', renderAll));
-$('#colorBy').addEventListener('change', () => renderChart(filtered()));
+$('#colorBy').addEventListener('change', () => { renderChart(filtered()); renderTable(filtered()); });
 // phone: the less-used filters fold under a "Filters" button; the count shows how many are set
 function updateFilterCount() {
   const n = ['#retailer', '#criticSel', '#typeSel', '#countrySel', '#grapeSel'].filter(id => $(id).value).length + ($('#maxPrice').value ? 1 : 0) + ($('#onlyScored').checked ? 1 : 0);
@@ -1527,7 +1543,7 @@ $('#sortSel').addEventListener('change', (e) => {
 let wasNarrow = isNarrow(), rsT;
 window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { if (isNarrow() !== wasNarrow) { wasNarrow = isNarrow(); if (state.wines.length) renderChart(filtered()); } }, 150); });
 $('#showFrontier').addEventListener('change', () => { if (chart) chart.update(); renderTable(filtered()); });
-$('#shapeBy').addEventListener('change', () => renderChart(filtered()));
+$('#shapeBy').addEventListener('change', () => { renderChart(filtered()); renderTable(filtered()); });
 $('#scoreMode').addEventListener('change', (e) => { state.mode = state.y = e.target.value; applyCalibration(); renderAll(); });
 /* @private */$('#calSel').addEventListener('change', drawCalChart);
 $('#runSel').addEventListener('change', (e) => loadRun(e.target.value).catch(err => status(err.message)));/* @/private */
