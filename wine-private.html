@@ -145,7 +145,7 @@
   <div id="failMsgs"></div>
 
   <section class="panel">
-    <h2>Price per bottle vs. score <span class="hint" id="yHint"></span>
+    <h2>Price per 750 ml vs. score <span class="hint" id="yHint"></span>
       <span class="hint">click a point to highlight it in the table · double-click to open the listing</span></h2>
     <div class="controls" style="margin:-2px 0 6px">
       <label>Color by <select id="colorBy">
@@ -170,7 +170,7 @@
       <select id="typeSel"><option value="">All types</option></select>
       <select id="countrySel"><option value="">All countries</option></select>
       <select id="grapeSel"><option value="">All grapes</option></select>
-      <label>Max $/btl <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
+      <label>Max $/750ml <input type="number" id="maxPrice" min="0" step="5" style="width:80px"></label>
       <label><input type="checkbox" id="onlyScored"> Critic-scored only</label>
       <label title="Wines on the chart's best-value frontier (no cheaper wine scores higher)"><input type="checkbox" id="onlyFrontier" checked> Best-value frontier only</label>
     </div>
@@ -180,7 +180,7 @@
           <th data-k="name">Wine</th>
           <th data-k="vintage">Vintage</th>
           <th data-k="retailer">Retailer</th>
-          <th data-k="price" class="num">Price/btl</th>
+          <th data-k="price" class="num" title="Price of 750 ml: half bottles, magnums, cans and multi-packs are converted">Price/750ml</th>
           <th data-k="best" class="num sorted" id="bestHdr" title="Interpretation chosen in the Score menu at the top">Score</th>
           <th data-k="criticRank">Critics <span class="muted" style="font-weight:400">(most respected first · raw → WS-calibrated)</span></th>
         </tr></thead>
@@ -559,7 +559,19 @@ function loadPublic() {
   document.head.appendChild(sc);
 }
 
-@/public */function setData(wines, summary) {
+@/public */// prices are per 750 ml; runs from before wine.js did this only get the bottle-size part (pack counts weren't recorded)
+function perBottle(w) {
+  if (w.listPrice != null || !w.sizeMl || w.sizeMl === 750 || !w.price) return w;
+  const f = 750 / w.sizeMl, r = (x) => Math.round(x * f * 100) / 100;
+  return { ...w, listPrice: w.price, unitsInPrice: 1, price: r(w.price), regularPrice: w.regularPrice ? r(w.regularPrice) : w.regularPrice, listRegularPrice: w.regularPrice || null };
+}
+/** "$32.00 for 375 ml", "$6.99 for 4 × 187 ml" — what the shop charges, when it isn't one 750 ml bottle. */
+function listedAs(w) {
+  if (w.listPrice == null || (w.unitsInPrice || 1) === 1 && (w.sizeMl || 750) === 750) return '';
+  const sz = w.sizeMl >= 1000 ? `${+(w.sizeMl / 1000).toFixed(2)} L` : `${w.sizeMl} ml`;
+  return `${fmt$(w.listPrice)} for ${w.unitsInPrice > 1 ? `${w.unitsInPrice} × ` : ''}${sz}${w.sizeAssumed ? ' (size assumed)' : ''}`;
+}
+function setData(wines, summary) {
   // drop "Top 100"-style list mentions that older runs mistook for scores
   // also drop matches where the number wasn't next to a score word (e.g. 'Decanter: "A lovely … 100% Merlot"')
   const realScore = (c) => {
@@ -573,7 +585,7 @@ function loadPublic() {
   // same wine listed in several collections (older runs and JSON files) → keep one
   const seenW = new Set();
   wines = wines.filter(w => { const k = `${w.retailer}|${w.url || `${w.name}|${w.vintage}|${w.sizeMl}`}`; if (seenW.has(k)) return false; seenW.add(k); return true; });
-  state.wines = wines.map(w => ({ ...w, criticScores: (w.criticScores || []).filter(realScore).map(c => ({ ...c })) }))
+  state.wines = wines.map(w => ({ ...perBottle(w), criticScores: (w.criticScores || []).filter(realScore).map(c => ({ ...c })) }))
     .map(w => ({ ...w, criticRank: critRank(w) }));
   state.calib = fitCalibration(state.wines);
   applyCalibration();
@@ -665,7 +677,7 @@ function wineTooltip({ chart: c, tooltip: t }) {
     const name = `${w.name}${w.vintage && !String(w.name).includes(String(w.vintage)) ? ` ${w.vintage}` : ''}`;
     const crit = (w.criticScores || []).map(k => `${k.key} ${k.points}${k.key !== 'WS' && k.ws != null ? ` → ${k.ws}` : ''}`).join(' · ');
     return `<div class="wt-name">${esc(name)}</div>
-      <div>${esc(w.retailer)}: ${fmt$(w.price)}${w.sizeMl && w.sizeMl !== 750 ? ` (${w.sizeMl}ml)` : ''}</div>
+      <div>${esc(w.retailer)}: ${fmt$(w.price)}${listedAs(w) ? ` per 750 ml <span class="wt-crit" style="display:inline">(${esc(listedAs(w))})</span>` : ''}</div>
       <div>${w.avgRaw != null ? `Average score ${w.avgRaw} → ${w.avgCal ?? '—'} (Best ${w.bestRaw} → ${w.bestCal ?? '—'})` : 'No critic scores'}</div>
       ${crit ? `<div class="wt-crit">${esc(crit)}</div>` : ''}`;
   }).join('<div class="wt-gap"></div>');
@@ -801,10 +813,10 @@ function renderChart(list) {
     scales: {
       x: { title: { display: true, text: Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } },
       y: state.logX
-        ? { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log · click for linear)' },
+        ? { type: 'logarithmic', title: { display: true, text: 'Price per 750 ml (USD, log · click for linear)' },
             min: pts.length ? Math.min(...pts.map(p => p.y)) / 1.4 : undefined,   // room below the cheapest wines for their labels max: pts.length ? Math.max(...pts.map(p => p.y)) * 1.08 : undefined,
             ticks: { autoSkip: true, callback: (v) => [5,10,15,20,30,50,75,100,150,200,300,500,1000,2000,5000].includes(Math.round(v)) ? '$' + Math.round(v) : '' }, grid: { color: '#f1eaec' } }
-        : { type: 'linear', title: { display: true, text: 'Price per bottle (USD, linear · click for log)' },
+        : { type: 'linear', title: { display: true, text: 'Price per 750 ml (USD, linear · click for log)' },
             min: 0, max: pts.length ? (() => { const m = Math.max(...pts.map(p => p.y)) * 1.03, step = m > 400 ? 100 : m > 150 ? 50 : 25; return Math.ceil(m / step) * step; })() : undefined,
             ticks: { callback: (v) => '$' + Math.round(v) }, grid: { color: '#f1eaec' } },
     },
@@ -853,13 +865,12 @@ function renderTable(list, scrollToHl) {
     }).join('');
     return `<tr class="${cls}" ${w === state.highlight ? 'id="hlrow"' : ''}>
       <td><span class="tdot" style="background:${TYPE_COLOR[w.wineType] || '#ccc'}" title="${esc(TYPE_NAME[w.wineType] || '')}"></span><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
-        ${w.sizeMl && w.sizeMl !== 750 ? `<span class="muted small">(${w.sizeMl}ml)</span>` : ''}
         ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}
         ${state.frontier.has(w) ? '<span class="frtag" title="On the best-value frontier: no cheaper wine scores higher">best value</span>' : ''}
         ${w.grape || w.country ? `<span class="sub2">${esc([w.grape, w.country].filter(Boolean).join(' · '))}</span>` : ''}</td>
       <td>${esc(w.vintage || '')}</td>
       <td>${esc(w.retailer)}</td>
-      <td class="num">${fmt$(w.price)}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
+      <td class="num">${fmt$(w.price)}${listedAs(w) ? `<div class="muted small" style="white-space:nowrap" title="What the shop charges; the price above is for 750 ml">${esc(listedAs(w))}</div>` : ''}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
       <td class="num">${w.best != null ? `<span class="score">${w.best}</span><span class="alt" title="raw score → Wine Spectator-calibrated score">best ${scoreBit(w, 'bestRaw')} → ${scoreBit(w, 'bestCal')}<br>avg ${scoreBit(w, 'avgRaw')} → ${scoreBit(w, 'avgCal')}</span>` : '<span class="muted">—</span>'}</td>
       <td>${crit || '<span class="muted small">none published</span>'}</td>
     </tr>`;
