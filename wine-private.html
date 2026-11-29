@@ -639,9 +639,9 @@ function renderShapeLegend() {
 }
 
 /* ── best-value frontier: wines that no cheaper (or equal-price) wine beats on score; drawn from the visible points ── */
-const onPriceAxis = (e) => { const X = chart && chart.scales.x; return !!X && e.y >= X.top && e.y <= X.bottom && e.x >= X.left && e.x <= X.right; };
+const onPriceAxis = (e) => { const A = chart && chart.scales.y; return !!A && e.y >= A.top && e.y <= A.bottom && e.x >= A.left && e.x <= A.right; };
 function frontierOf(points, key) {
-  const pts = points.filter(p => p.w[key] != null).sort((a, b) => a.x - b.x || b.w[key] - a.w[key]);
+  const pts = points.filter(p => p.w[key] != null).sort((a, b) => a.price - b.price || b.w[key] - a.w[key]);
   const out = []; let best = -Infinity;
   for (const p of pts) if (p.w[key] > best + 1e-9) { out.push(p); best = p.w[key]; }
   // same wine listed several times (pack sizes / vintages): keep the first of identical name+score
@@ -673,7 +673,7 @@ const frontierPlugin = {
     if (!$('#showFrontier').checked) return;
     const X = c.scales.x, Y = c.scales.y, ctx = c.ctx, area = c.chartArea;
     const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
-    const pts = frontierOf(visible, state.y).map(p => ({ x: X.getPixelForValue(p.x), y: Y.getPixelForValue(p.y) }));
+    const pts = frontierOf(visible, state.y).map(p => ({ x: X.getPixelForValue(p.x), y: Y.getPixelForValue(p.y) })).sort((a, b) => a.x - b.x);
     if (pts.length < 2) return;
     ctx.save();
     ctx.beginPath(); ctx.rect(area.left, area.top, area.right - area.left, area.bottom - area.top); ctx.clip();
@@ -688,15 +688,15 @@ const frontierPlugin = {
     const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
     const fr = frontierOf(visible, key);
     if (!fr.length) return;
-    // stepped line: the best score you can get at each price
+    // stepped line: the best score you can get at each price (price goes up the chart, score across)
     ctx.save();
     ctx.strokeStyle = '#7a1f3d'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
     ctx.beginPath();
     fr.forEach((p, i) => {
       const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
-      if (i === 0) ctx.moveTo(px, py); else { ctx.lineTo(px, Y.getPixelForValue(fr[i - 1].y)); ctx.lineTo(px, py); }
+      if (i === 0) ctx.moveTo(px, py); else { ctx.lineTo(X.getPixelForValue(fr[i - 1].x), py); ctx.lineTo(px, py); }
     });
-    ctx.lineTo(area.right, Y.getPixelForValue(fr[fr.length - 1].y));
+    ctx.lineTo(X.getPixelForValue(fr[fr.length - 1].x), area.top);
     ctx.stroke(); ctx.setLineDash([]);
     // callouts, placed above-left of each point and nudged so boxes don't overlap
     ctx.font = '600 11px system-ui, sans-serif';
@@ -707,7 +707,7 @@ const frontierPlugin = {
       const nm = p.w.name.replace(/\s+(Tuscany|Piedmont|Napa Valley|Burgundy|Bordeaux|Rh[ôo]ne)[^,]*,.*$/i, '').replace(/,\s*[^,]+$/, '');
       const line1 = nm.length > 21 ? nm.slice(0, 20) + '…' : nm;                        // ~70% of the old width
       const line2 = `${p.w[key]} pts${p.w.vintage ? ` · ${p.w.vintage}` : ''}`;
-      const line3 = fmt$(p.x);
+      const line3 = fmt$(p.price);
       ctx.font = '600 11px system-ui, sans-serif'; const w1 = ctx.measureText(line1).width;
       ctx.font = '11px system-ui, sans-serif'; const w2 = Math.max(ctx.measureText(line2).width, ctx.measureText(line3).width);
       const w = Math.max(w1, w2) + 12, h = 45;
@@ -747,8 +747,9 @@ function renderChart(list) {
   const key = state.y;
   $('#lgNote').textContent = 'Click a color in the chart legend to hide/show it · grey curve and dashed line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale';
   // small deterministic jitter so many wines at the same integer score stay visible
-  const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((h % 100) / 100 - 0.5) * 0.5; };
-  const pts = list.filter(w => w[key] != null).map(w => ({ x: w.price, y: w[key] + (Number.isInteger(w[key]) ? jit(w) : 0), w }));
+  const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((Math.abs(h) % 100) / 100 - 0.5) * 0.4; };   // ±0.2 points
+  // x = score, y = price (named fields too, so frontier code doesn't depend on which axis is which)
+  const pts = list.filter(w => w[key] != null).map(w => { const sc = w[key] + (Number.isInteger(w[key]) ? jit(w) : 0); return { x: sc, y: w.price, sc, price: w.price, w }; });
   const css = getComputedStyle(document.documentElement);
   const good = css.getPropertyValue('--good').trim(), other = css.getPropertyValue('--other').trim(), wine = css.getPropertyValue('--wine').trim();
   // colour groups: wine type has its own palette; vintage runs dark (recent) → light (older); others use the 8 largest groups + Other
@@ -777,14 +778,14 @@ function renderChart(list) {
   const opts = {
     responsive: true, maintainAspectRatio: false, animation: false,
     scales: {
-      x: state.logX
-        ? { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log scale · click to switch to linear)' },
-            min: pts.length ? Math.min(...pts.map(p => p.x)) / 1.08 : undefined, max: pts.length ? Math.max(...pts.map(p => p.x)) * 1.08 : undefined,
-            ticks: { autoSkip: true, maxRotation: 0, callback: (v) => [5,10,15,20,30,50,75,100,150,200,300,500,1000,2000,5000].includes(Math.round(v)) ? '$' + Math.round(v) : '' }, grid: { color: '#f1eaec' } }
-        : { type: 'linear', title: { display: true, text: 'Price per bottle (USD, linear scale · click to switch to log)' },
-            min: 0, max: pts.length ? (() => { const m = Math.max(...pts.map(p => p.x)) * 1.03, step = m > 400 ? 100 : m > 150 ? 50 : 25; return Math.ceil(m / step) * step; })() : undefined,
-            ticks: { maxRotation: 0, callback: (v) => '$' + Math.round(v) }, grid: { color: '#f1eaec' } },
-      y: { title: { display: true, text: Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } }
+      x: { title: { display: true, text: Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } },
+      y: state.logX
+        ? { type: 'logarithmic', title: { display: true, text: 'Price per bottle (USD, log · click for linear)' },
+            min: pts.length ? Math.min(...pts.map(p => p.y)) / 1.08 : undefined, max: pts.length ? Math.max(...pts.map(p => p.y)) * 1.08 : undefined,
+            ticks: { autoSkip: true, callback: (v) => [5,10,15,20,30,50,75,100,150,200,300,500,1000,2000,5000].includes(Math.round(v)) ? '$' + Math.round(v) : '' }, grid: { color: '#f1eaec' } }
+        : { type: 'linear', title: { display: true, text: 'Price per bottle (USD, linear · click for log)' },
+            min: 0, max: pts.length ? (() => { const m = Math.max(...pts.map(p => p.y)) * 1.03, step = m > 400 ? 100 : m > 150 ? 50 : 25; return Math.ceil(m / step) * step; })() : undefined,
+            ticks: { callback: (v) => '$' + Math.round(v) }, grid: { color: '#f1eaec' } },
     },
     plugins: {
       legend: { display: true, position: 'top', align: 'start', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 14 },
