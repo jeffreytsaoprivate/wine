@@ -647,38 +647,25 @@ function frontierOf(points, key) {
   // same wine listed several times (pack sizes / vintages): keep the first of identical name+score
   return out.filter((p, i) => i === 0 || !(p.w.name === out[i - 1].w.name && p.w[key] === out[i - 1].w[key]));
 }
-/** Smooth curve through points with increasing x that never overshoots (monotone cubic, Fritsch–Carlson). */
-function monotoneCurve(ctx, P) {
-  const n = P.length;
-  ctx.moveTo(P[0].x, P[0].y);
-  if (n === 1) return;
-  const dx = [], m = [], t = new Array(n);
-  for (let i = 0; i < n - 1; i++) { dx[i] = P[i + 1].x - P[i].x; m[i] = dx[i] ? (P[i + 1].y - P[i].y) / dx[i] : 0; }
-  t[0] = m[0]; t[n - 1] = m[n - 2];
-  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2;
-  for (let i = 0; i < n - 1; i++) {
-    if (!m[i]) { t[i] = t[i + 1] = 0; continue; }
-    const a = t[i] / m[i], b = t[i + 1] / m[i], h = a * a + b * b;
-    if (h > 9) { const k = 3 / Math.sqrt(h); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
-  }
-  for (let i = 0; i < n - 1; i++) {
-    const h = dx[i] / 3;
-    ctx.bezierCurveTo(P[i].x + h, P[i].y + t[i] * h, P[i + 1].x - h, P[i + 1].y - t[i + 1] * h, P[i + 1].x, P[i + 1].y);
-  }
-}
 const frontierPlugin = {
   id: 'frontier',
-  // thick grey curve through the best-value wines, drawn behind the dots
+  // thick grey step line through the best-value wines, drawn behind the dots
   beforeDatasetsDraw(c) {
     if (!$('#showFrontier').checked) return;
     const X = c.scales.x, Y = c.scales.y, ctx = c.ctx, area = c.chartArea;
     const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
-    const pts = frontierOf(visible, state.y).map(p => ({ x: X.getPixelForValue(p.x), y: Y.getPixelForValue(p.y) })).sort((a, b) => a.x - b.x);
-    if (pts.length < 2) return;
+    const fr = frontierOf(visible, state.y);
+    if (!fr.length) return;
+    // stepped line: the best score you can get at each price (price goes up the chart, score across)
     ctx.save();
     ctx.beginPath(); ctx.rect(area.left, area.top, area.right - area.left, area.bottom - area.top); ctx.clip();
-    ctx.beginPath(); monotoneCurve(ctx, pts);
-    ctx.strokeStyle = 'rgba(110, 110, 110, 0.28)'; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    fr.forEach((p, i) => {
+      const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
+      if (i === 0) ctx.moveTo(px, py); else { ctx.lineTo(X.getPixelForValue(fr[i - 1].x), py); ctx.lineTo(px, py); }
+    });
+    ctx.lineTo(X.getPixelForValue(fr[fr.length - 1].x), area.top);
+    ctx.strokeStyle = 'rgba(110, 110, 110, 0.35)'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.stroke();
     ctx.restore();
   },
@@ -688,16 +675,7 @@ const frontierPlugin = {
     const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
     const fr = frontierOf(visible, key);
     if (!fr.length) return;
-    // stepped line: the best score you can get at each price (price goes up the chart, score across)
     ctx.save();
-    ctx.strokeStyle = '#7a1f3d'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    fr.forEach((p, i) => {
-      const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
-      if (i === 0) ctx.moveTo(px, py); else { ctx.lineTo(X.getPixelForValue(fr[i - 1].x), py); ctx.lineTo(px, py); }
-    });
-    ctx.lineTo(X.getPixelForValue(fr[fr.length - 1].x), area.top);
-    ctx.stroke(); ctx.setLineDash([]);
     // callouts, placed to the lower right of each point and nudged so boxes don't overlap
     ctx.font = '600 11px system-ui, sans-serif';
     const placed = [];
@@ -745,7 +723,7 @@ const Y_HINT = { avgCal: 'average critic score, WS-calibrated', avgRaw: 'average
 const Y_LABEL = { avgCal: 'Average critic score, WS-calibrated (points)', avgRaw: 'Average critic score (points)', bestCal: 'Best critic score, WS-calibrated (points)', bestRaw: 'Best critic score (points)' };
 function renderChart(list) {
   const key = state.y;
-  $('#lgNote').textContent = 'Click a color in the chart legend to hide/show it · grey curve and dashed line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale';
+  $('#lgNote').textContent = 'Click a color in the chart legend to hide/show it · grey line = best-value frontier (no cheaper wine scores higher; those wines are shaded in the table) · log price scale';
   // small deterministic jitter so many wines at the same integer score stay visible
   const jit = (w) => { let h = 0; for (const ch of (w.url || w.name)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((Math.abs(h) % 100) / 100 - 0.5) * 0.4; };   // ±0.2 points
   // x = score, y = price (named fields too, so frontier code doesn't depend on which axis is which)
