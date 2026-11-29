@@ -527,7 +527,7 @@ const frontierPlugin = {
     });
     ctx.lineTo(X.getPixelForValue(fr[fr.length - 1].x), area.top);
     ctx.stroke(); ctx.setLineDash([]);
-    // callouts, placed above-left of each point and nudged so boxes don't overlap
+    // callouts, placed to the lower right of each point and nudged so boxes don't overlap
     ctx.font = '600 11px system-ui, sans-serif';
     const placed = [];
     const overlaps = (r) => placed.some(q => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y);
@@ -538,8 +538,12 @@ const frontierPlugin = {
       ctx.font = '600 10px system-ui, sans-serif';
       const w = ctx.measureText(line1).width + 10, h = 17;
       const cands = [];
-      for (const dy of [-h - 8, 8, -h - 26, 26, -h - 44, 44, -h - 62, 62, -h - 80, 80, -h - 98, 98])
-        for (const dx of [-w - 10, 10, -w / 2, -w - 60, 60]) cands.push([dx, dy]);
+      // always to the lower right of the point (the open space under the frontier), stepping further down/right if taken
+      for (const dy of [6, 24, 42, 60, 78, 96, 114])
+        for (const dx of [8, 40, 80, 120]) cands.push([dx, dy]);
+      // no room below/right (e.g. the cheapest wine sits on the bottom edge): nearest free spot instead
+      for (const dy of [-h - 6, -h - 24, -h - 42]) for (const dx of [8, -w / 2, -w - 8]) cands.push([dx, dy]);
+      for (const dy of [6, 24]) cands.push([-w - 8, dy]);
       let r = null;
       for (const [dx, dy] of cands) {
         const t = { x: Math.max(area.left + 2, Math.min(area.right - w - 2, px + dx)), y: Math.max(area.top + 2, Math.min(area.bottom - h - 2, py + dy)), w, h };
