@@ -292,7 +292,7 @@
         </div>
         <div class="help" id="emailHelp"></div>
         <div class="help">Click the padlock to choose each recipient's version. 🔓 <b>Public</b> (default): the wine tables and a link to the public dashboard. 🔒 <b>Private</b>: the same plus the status of each search and any errors.</div>
-        <div class="help">Sent from <code>GMAIL_USER</code> in <code>lib/.env</code>. The list is saved in Firebase (<code>wine_config/settings</code>); wine.js reads it at the start of each run.</div>
+        <div class="help">Sent from <code>GMAIL_USER</code> in <code>lib/.env</code>. The list is saved in Firebase (<code>wine/main/config/settings</code>); wine.js reads it at the start of each run.</div>
       </div>
     </div>
   </section>
@@ -324,7 +324,7 @@
 
 
   <section class="panel">
-    <h2>Scraping &amp; pricing options <span class="hint">read by wine.js at the start of each run (Firebase wine_config/settings)</span></h2>
+    <h2>Scraping &amp; pricing options <span class="hint">read by wine.js at the start of each run (Firebase wine/main/config/settings)</span></h2>
     <div class="form">
       <label>Use HasData</label>
       <div>
@@ -431,11 +431,11 @@
 </script><!-- @/private -->
 
 <script>
-/* @private */const COL_DEALS = 'wine_deals', COL_RUNS = 'wine_runs';
+/* @private */const COL_DEALS = 'deals', COL_RUNS = 'runs';
 
 /* db is set by the Firebase module at the bottom of the page once anonymous sign-in succeeds.
    It wraps the modular SDK with db.collection(name).doc(id).get()/set(), .where/.orderBy/.limit().get(),
-   all under artifacts/<appId>/public/data/<name> — the same layout as zillow.html. */
+   all under artifacts/<appId>/public/data/wine/main/<name> (deals, runs, config, debug, debug_index). */
 let db = null;
 let fbState = 'connecting'; // connecting | ready | failed
 let fbError = '';/* @/private */
@@ -1201,14 +1201,14 @@ const isDirty = () => JSON.stringify(sites.list.map(clean)) !== sites.saved || o
 async function loadSites() {
   let list = null;
   if (db) {
-    try { const d = await db.collection('wine_config').doc('sources').get(); if (d.exists) list = d.data().sources; }
+    try { const d = await db.collection('config').doc('sources').get(); if (d.exists) list = d.data().sources; }
     catch (e) { setSitesMsg('Could not load sites: ' + e.message); }
   }
   sites.list = (list && list.length ? list : DEFAULT_SOURCES).map(clean);
   sites.saved = JSON.stringify(sites.list);
   let o = {};
   if (db) {
-    try { const d = await db.collection('wine_config').doc('settings').get(); if (d.exists) o = d.data(); }
+    try { const d = await db.collection('config').doc('settings').get(); if (d.exists) o = d.data(); }
     catch (e) { setSitesMsg('Could not load options: ' + e.message); }
   }
   writeOpts(o);
@@ -1353,8 +1353,8 @@ $('#saveSites').addEventListener('click', async () => {
   try {
     $('#saveSites').disabled = true; setSitesMsg('Saving…');
     const now = new Date().toISOString();
-    await db.collection('wine_config').doc('sources').set({ sources: list, updatedAt: now });
-    await db.collection('wine_config').doc('settings').set({ ...o, updatedAt: now });
+    await db.collection('config').doc('sources').set({ sources: list, updatedAt: now });
+    await db.collection('config').doc('settings').set({ ...o, updatedAt: now });
     sites.list = list; sites.saved = JSON.stringify(list); opts.saved = JSON.stringify(o);
     renderSites(); setSitesMsg(`Saved ${list.length} sites and options — used on the next wine.js run`);
   } catch (e) { console.error(e); updateSitesBar(); setSitesMsg(/permission/i.test(e.message) ? `Save failed: ${googleEmail} isn't allowed to change settings (Firestore rules)` : 'Save failed: ' + e.message, 'dirty'); }
@@ -1408,7 +1408,7 @@ async function loadDebugList() {
   if (!db) { dbg.loadedOnce = fbState !== 'connecting' ? true : false; $('#dbgStatus').textContent = fbState === 'connecting' ? 'Connecting to Firebase…' : `Firebase unavailable (${fbError}) — use "Load wine-debug.json…" (written next to wine.js on every run)`; return; }
   $('#dbgStatus').textContent = 'Loading…';
   try {
-    const snap = await db.collection('wine_debug_index').orderBy('startedAt', 'desc').limit(30).get();
+    const snap = await db.collection('debug_index').orderBy('startedAt', 'desc').limit(30).get();
     const runs = snap.docs.map(d => d.data());
     $('#dbgSel').innerHTML = runs.map(r => `<option value="${esc(r.runId)}">${esc(fmtDate(r.startedAt))} · ${r.wines} wines · ${r.scored ?? '?'} scored · ${r.failures} failures${r.crashed ? ' · CRASHED' : ''}${r.dryRun ? ' · dry run' : ''}</option>`).join('');
     if (!runs.length) { $('#dbgStatus').textContent = 'No debug logs yet. They are saved on the next wine.js run.'; return; }
@@ -1417,7 +1417,7 @@ async function loadDebugList() {
 }
 async function loadDebug(runId) {
   $('#dbgStatus').textContent = 'Loading…';
-  const d = await db.collection('wine_debug').doc(runId).get();
+  const d = await db.collection('debug').doc(runId).get();
   if (!d.exists) { $('#dbgStatus').textContent = 'That debug log was deleted (only the newest 30 are kept)'; return; }
   dbg.data = d.data(); renderDebug();
   $('#dbgStatus').textContent = '';
@@ -1607,7 +1607,7 @@ if (!cfg) {
       onChange: (cb) => onAuthStateChanged(auth, () => cb(who())),
     };
     const fs = getFirestore(app);
-    const base = `artifacts/${cfg.appId}/public/data`;
+    const base = `artifacts/${cfg.appId}/public/data/wine/main`;   // same place as wine.js
     const wrap = (s) => ({ id: s.id, exists: s.exists(), data: () => s.data() });
     const coll = (name) => {
       const ref = collection(fs, `${base}/${name}`);
