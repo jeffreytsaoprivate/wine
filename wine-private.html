@@ -964,16 +964,25 @@ function renderChart(list) {
       };
     })
   };
+  // Axis extent: every wine of the run with this score, whatever the filters or legend show, so the axes stay put
+  // while filtering. Changes only with the Score menu (different scores) or a different run.
+  const all = state.wines.filter(w => w[key] != null && w.price > 0);
+  const ext = all.length ? {
+    sMin: Math.min(86, Math.floor(Math.min(...all.map(w => w[key])) - 0.5)),
+    sMax: Math.max(100, Math.ceil(Math.max(...all.map(w => w[key])))),
+    pMin: Math.min(...all.map(w => w.price)), pMax: Math.max(...all.map(w => w.price)),
+  } : {};
   const opts = {
     responsive: true, maintainAspectRatio: false, animation: false,
     scales: {
-      x: { title: { display: true, text: isNarrow() ? Y_HINT[key].replace(/^./, c => c.toUpperCase()) : Y_LABEL[key] }, suggestedMin: 86, suggestedMax: 100, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } },
+      x: { title: { display: true, text: isNarrow() ? Y_HINT[key].replace(/^./, c => c.toUpperCase()) : Y_LABEL[key] }, min: ext.sMin, max: ext.sMax, ticks: { stepSize: 2 }, grid: { color: '#f1eaec' } },
       y: state.logX
         ? { type: 'logarithmic', title: { display: true, text: (isNarrow() ? '$ per 750 ml (log)' : `Price per 750 ml (USD, log · ${isTouch() ? 'tap' : 'click'} for linear)`) },
-            min: pts.length ? Math.min(...pts.map(p => p.y)) / 1.4 : undefined,   // room below the cheapest wines for their labels max: pts.length ? Math.max(...pts.map(p => p.y)) * 1.08 : undefined,
+            min: ext.pMin ? ext.pMin / 1.4 : undefined,   // room below the cheapest wines for their labels
+            max: ext.pMax ? ext.pMax * 1.08 : undefined,
             ticks: { autoSkip: true, callback: (v) => [5,10,15,20,30,50,75,100,150,200,300,500,1000,2000,5000].includes(Math.round(v)) ? '$' + Math.round(v) : '' }, grid: { color: '#f1eaec' } }
         : { type: 'linear', title: { display: true, text: (isNarrow() ? '$ per 750 ml (linear)' : `Price per 750 ml (USD, linear · ${isTouch() ? 'tap' : 'click'} for log)`) },
-            min: 0, max: pts.length ? (() => { const m = Math.max(...pts.map(p => p.y)) * 1.03, step = m > 400 ? 100 : m > 150 ? 50 : 25; return Math.ceil(m / step) * step; })() : undefined,
+            min: 0, max: ext.pMax ? (() => { const m = ext.pMax * 1.03, step = m > 400 ? 100 : m > 150 ? 50 : 25; return Math.ceil(m / step) * step; })() : undefined,
             ticks: { callback: (v) => '$' + Math.round(v) }, grid: { color: '#f1eaec' } },
     },
     plugins: {
