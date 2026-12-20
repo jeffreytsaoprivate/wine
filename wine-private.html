@@ -55,6 +55,11 @@
   td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
   tr.frontier td { background: #fbeef2; }
   tr.frontier td:first-child { box-shadow: inset 3px 0 0 var(--wine); }
+  .localtag { display: inline-block; padding: 0 5px; border-radius: 99px; border: 1px solid #7a1f3d; color: #7a1f3d; background: #fff;
+              font-size: 9.5px; font-weight: 700; letter-spacing: .02em; line-height: 14px; vertical-align: 1px; }
+  .frtag.loc { background: #fff; color: var(--wine); box-shadow: inset 0 0 0 1px var(--wine); }
+  .lgi .ln { display: inline-block; width: 26px; height: 0; border-top: 5px solid rgba(110,110,110,.4); margin-right: 6px; vertical-align: 3px; border-radius: 3px; }
+  .lgi .ln.dash { border-top-style: dashed; }
   .frtag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--wine); color: #fff; font-size: 10px; font-weight: 600; vertical-align: 1px; }
   .frchip { display: inline-block; margin: 2px 6px 2px 0; padding: 2px 8px; border: 1px solid #ead3dc; border-radius: 99px; background: #fff; cursor: pointer; white-space: nowrap; }
   .frchip:hover { border-color: var(--wine); } .frchip b { color: var(--wine); }
@@ -251,11 +256,13 @@
     </div>
     <div class="chartwrap"><canvas id="chart"></canvas></div>
     <div class="lgrow"><label class="lgsel">Color <select id="colorBy" class="mini">
-        <option value="wineType" selected>Wine type</option><option value="country">Country</option><option value="grape">Grape</option><option value="vintage">Vintage</option><option value="retailer">Retailer</option></select></label>
+        <option value="wineType" selected>Wine type</option><option value="country">Country</option><option value="grape">Grape</option><option value="vintage">Vintage</option><option value="retailer">Retailer</option><option value="local">Local retailer</option></select></label>
       <span id="colorLegend" class="lgitems"></span></div>
     <div class="lgrow"><label class="lgsel">Shape <select id="shapeBy" class="mini">
-        <option value="wineType">Wine type</option><option value="country" selected>Country</option><option value="grape">Grape</option><option value="vintage">Vintage</option><option value="retailer">Retailer</option></select></label>
+        <option value="wineType">Wine type</option><option value="country">Country</option><option value="grape">Grape</option><option value="vintage">Vintage</option><option value="retailer">Retailer</option><option value="local" selected>Local retailer</option></select></label>
       <span id="shapeLegend" class="lgitems"></span></div>
+    <div class="lgrow"><span class="lgsel">Best value</span>
+      <span class="lgitems"><span class="lgi"><i class="ln dash"></i>all retailers</span><span class="lgi" id="frKeyLocal" hidden><i class="ln"></i>local retailers</span></span></div>
 
     <h3 class="tblhead">Wines <span class="hint" id="countHint"></span>
       <label class="sortby">Sort <select id="sortSel" class="mini">
@@ -304,6 +311,7 @@
       <table id="sites">
         <thead><tr>
           <th style="width:46px">On</th>
+          <th style="width:52px" title="A shop near home: its wines get their own best-value line, filter and badge">Local</th>
           <th style="width:130px">Retailer</th>
           <th style="width:210px">Label</th>
           <th>URL</th>
@@ -691,8 +699,7 @@ function setData(wines, summary) {
   $('#grapeSel').innerHTML = opts('grape', 'All grapes');
   $('#typeSel').innerHTML = '<option value="">All types</option>' + TYPES.filter(([k]) => state.wines.some(w => w.wineType === k))
     .map(([k, n]) => `<option value="${k}">${esc(n)} (${state.wines.filter(w => w.wineType === k).length})</option>`).join('');
-  const rets = [...new Set(wines.map(w => w.retailer))].sort();
-  $('#retailer').innerHTML = '<option value="">All retailers</option>' + rets.map(r => `<option>${esc(r)}</option>`).join('');
+  computeLocal(); fillRetailers();
   const crits = [...new Set(wines.flatMap(w => (w.criticScores || []).map(c => c.key)))].sort((a, b) => CRITIC_ORDER.indexOf(a) - CRITIC_ORDER.indexOf(b));
   $('#criticSel').innerHTML = '<option value="">Any critic</option>' + crits.map(k => `<option value="${esc(k)}">${esc(CRITIC_NAMES[k] || k)} (${wines.filter(w => (w.criticScores || []).some(c => c.key === k)).length})</option>`).join('');
   renderAll();
@@ -703,6 +710,26 @@ function showEmpty() {
   document.querySelector('#tbl tbody').innerHTML = `<tr><td colspan="6" class="empty">No data loaded yet.</td></tr>`;
 }
 
+/* ── local retailers ── */
+// Private page: from the Settings tab's "Local" ticks once they've loaded (so a change shows at once);
+// otherwise from the run's data (wine.js records them).
+function computeLocal() {
+  const fromSettings = window.localFromSettings ? window.localFromSettings() : null;
+  const s = new Set(fromSettings || state.summary?.localRetailers || []);
+  if (!fromSettings) state.wines.forEach(w => { if (w.local) s.add(w.retailer); });
+  state.local = s;
+}
+const isLocal = (w) => !!(state.local && state.local.has(w.retailer));
+function fillRetailers() {
+  const keep = $('#retailer').value;
+  const rets = [...new Set(state.wines.map(w => w.retailer))].sort((a, b) => (isLocal({ retailer: b }) - isLocal({ retailer: a })) || a.localeCompare(b));
+  const nLocal = rets.filter(r => isLocal({ retailer: r })).length;
+  $('#retailer').innerHTML = '<option value="">All retailers</option>'
+    + (nLocal ? `<option value="__local">★ Local retailers only</option>` : '')
+    + rets.map(r => `<option value="${esc(r)}">${isLocal({ retailer: r }) ? '★ ' : ''}${esc(r)}${isLocal({ retailer: r }) ? ' (local)' : ''}</option>`).join('');
+  $('#retailer').value = [...$('#retailer').options].some(o => o.value === keep) ? keep : '';
+}
+
 /* ── filtering ── */
 function filtered() {
   const q = $('#q').value.trim().toLowerCase();
@@ -710,7 +737,7 @@ function filtered() {
   const onlyS = $('#onlyScored').checked, ty = $('#typeSel').value, co = $('#countrySel').value, gr = $('#grapeSel').value;
   const maxP = Number($('#maxPrice').value) || Infinity;
   return state.wines.filter(w =>
-    (!r || w.retailer === r) &&
+    (!r || (r === '__local' ? isLocal(w) : w.retailer === r)) &&
     (!c || (w.criticScores || []).some(x => x.key === c)) &&
     (!onlyS || w.best != null) &&
     (!ty || w.wineType === ty) &&
@@ -723,9 +750,10 @@ function filtered() {
 /* ── chart ── */
 const SHAPES = [['circle', '●'], ['triangle', '▲'], ['rect', '■'], ['rectRot', '◆'], ['star', '✱']];
 const OTHER_SHAPE = ['crossRot', '✕'], UNKNOWN_SHAPE = ['cross', '✚'];
-const FIELD_NAME = { wineType: 'wine type', country: 'country', grape: 'grape', vintage: 'vintage', retailer: 'shop' };
+const FIELD_NAME = { wineType: 'wine type', country: 'country', grape: 'grape', vintage: 'vintage', retailer: 'shop', local: 'local retailer' };
 /** Ordered groups for a field: [{ name, test }] — the n largest (vintage: n most recent), then Other, then Unknown. */
 function groupsFor(field, pts, n) {
+  if (field === 'local') return [{ name: 'Local retailer', test: (w) => isLocal(w) }, { name: 'Other retailers', test: (w) => !isLocal(w) }];
   const val = (w) => (field === 'vintage' ? (w.vintage && /^\d{4}$/.test(w.vintage) ? w.vintage : null) : w[field] || null);
   const counts = {}; for (const p of pts) { const v = val(p.w); if (v) counts[v] = (counts[v] || 0) + 1; }
   let top = field === 'vintage' ? Object.keys(counts).sort((a, b) => b - a).slice(0, n)
@@ -768,6 +796,14 @@ $('#shapeLegend').addEventListener('click', (e) => { const it = e.target.closest
 
 /* ── best-value frontier: wines that no cheaper (or equal-price) wine beats on score; drawn from the visible points ── */
 const onPriceAxis = (e) => { const A = chart && chart.scales.y; return !!A && e.y >= A.top && e.y <= A.bottom && e.x >= A.left && e.x <= A.right; };
+/** Best-value frontiers of what's plotted: all retailers, and local ones only. */
+function frontiers(c, key) {
+  const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
+  const all = frontierOf(visible, key);
+  const loc = state.local && state.local.size ? frontierOf(visible.filter(p => isLocal(p.w)), key) : [];
+  const seen = new Set(), both = [...all, ...loc].filter(p => !seen.has(p.w) && seen.add(p.w)).sort((a, b) => a.price - b.price);
+  return { all, loc, both };
+}
 function frontierOf(points, key) {
   const pts = points.filter(p => p.w[key] != null).sort((a, b) => a.price - b.price || b.w[key] - a.w[key]);
   const out = []; let best = -Infinity;
@@ -782,7 +818,7 @@ function cardHtml(wines, pinned) {
     const crit = (w.criticScores || []).map(k => `${k.key} ${k.points}${k.key !== 'WS' && k.ws != null ? ` → ${k.ws}` : ''}`).join(' · ');
     return `<div class="wt-wine">
       <a href="#" class="wt-name wt-jump" data-i="${i}" title="Show this wine in the table">${esc(name)}</a>
-      <div>${esc(w.retailer)}: <b>${fmt$(w.price)}</b>${listedAs(w) ? ` per 750 ml <span class="wt-crit" style="display:inline">(${esc(listedAs(w))})</span>` : ''}</div>
+      <div>${esc(w.retailer)}${isLocal(w) ? ' <span class="localtag">local</span>' : ''}: <b>${fmt$(w.price)}</b>${listedAs(w) ? ` per 750 ml <span class="wt-crit" style="display:inline">(${esc(listedAs(w))})</span>` : ''}</div>
       <div>${w.avgRaw != null ? `Average score ${w.avgRaw} → ${w.avgCal ?? '—'} (Best ${w.bestRaw} → ${w.bestCal ?? '—'})` : 'No critic scores'}</div>
       ${crit ? `<div class="wt-crit">${esc(crit)}</div>` : ''}
       ${w.url ? `<a class="wt-shop" href="${esc(w.url)}" target="_blank" rel="noopener">Shop at ${esc(w.retailer)} ↗</a>` : ''}
@@ -839,27 +875,32 @@ const frontierPlugin = {
   // thick grey step line through the best-value wines, drawn behind the dots — always shown
   beforeDatasetsDraw(c) {
     const X = c.scales.x, Y = c.scales.y, ctx = c.ctx, area = c.chartArea;
-    const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
-    const fr = frontierOf(visible, state.y);
-    if (!fr.length) return;
-    // stepped line: the best score you can get at each price (price goes up the chart, score across)
+    const { all, loc } = frontiers(c, state.y);
+    // stepped lines: the best score you can get at each price (price goes up the chart, score across)
+    // dashed = all retailers, solid = local retailers only
+    const step = (fr, dashed) => {
+      if (!fr.length) return;
+      ctx.beginPath();
+      fr.forEach((p, i) => {
+        const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
+        if (i === 0) ctx.moveTo(px, py); else { ctx.lineTo(X.getPixelForValue(fr[i - 1].x), py); ctx.lineTo(px, py); }
+      });
+      ctx.lineTo(X.getPixelForValue(fr[fr.length - 1].x), area.top);
+      ctx.setLineDash(dashed ? [12, 9] : []);
+      ctx.strokeStyle = dashed ? 'rgba(110, 110, 110, 0.45)' : 'rgba(110, 110, 110, 0.35)';
+      ctx.lineWidth = dashed ? 5 : 7; ctx.lineCap = dashed ? 'butt' : 'round'; ctx.lineJoin = 'round';
+      ctx.stroke();
+    };
     ctx.save();
     ctx.beginPath(); ctx.rect(area.left, area.top, area.right - area.left, area.bottom - area.top); ctx.clip();
-    ctx.beginPath();
-    fr.forEach((p, i) => {
-      const px = X.getPixelForValue(p.x), py = Y.getPixelForValue(p.y);
-      if (i === 0) ctx.moveTo(px, py); else { ctx.lineTo(X.getPixelForValue(fr[i - 1].x), py); ctx.lineTo(px, py); }
-    });
-    ctx.lineTo(X.getPixelForValue(fr[fr.length - 1].x), area.top);
-    ctx.strokeStyle = 'rgba(110, 110, 110, 0.35)'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.stroke();
+    step(loc, false);
+    step(all, true);
     ctx.restore();
   },
   afterDatasetsDraw(c) {
     if (!$('#showFrontier').checked) return;
     const key = state.y, X = c.scales.x, Y = c.scales.y, ctx = c.ctx, area = c.chartArea;
-    const visible = c.data.datasets.flatMap((d, i) => (c.isDatasetVisible(i) ? d.data : []));
-    const fr = frontierOf(visible, key);
+    const fr = frontiers(c, key).both;                 // label the best-value wines of both lines
     if (!fr.length) return;
     ctx.save();
     // callouts, placed to the lower right of each point and nudged so boxes don't overlap
@@ -914,10 +955,11 @@ const frontierPlugin = {
 
 // wines on the frontier of what's currently plotted (chart metric, filters, visible legend groups) → shaded in the table
 function updateFrontierSet() {
-  state.frontier = new Set();
+  state.frontier = new Set(); state.frontierAll = new Set(); state.frontierLocal = new Set();
   if (!chart) return;                                  // computed even when the chart's frontier line is switched off
-  const visible = chart.data.datasets.flatMap((d, i) => (chart.isDatasetVisible(i) ? d.data : []));
-  for (const p of frontierOf(visible, state.y)) state.frontier.add(p.w);
+  const { all, loc, both } = frontiers(chart, state.y);
+  all.forEach(p => state.frontierAll.add(p.w)); loc.forEach(p => state.frontierLocal.add(p.w)); both.forEach(p => state.frontier.add(p.w));
+  $('#frKeyLocal').hidden = !(state.local && state.local.size);
 }
 
 const Y_HINT = { avgCal: 'average critic score, WS-calibrated', avgRaw: 'average critic score', bestCal: 'best critic score, WS-calibrated', bestRaw: 'best critic score' };
@@ -941,6 +983,7 @@ function renderChart(list) {
   const VPAL = ['#3b0f2e', '#5c1840', '#7a1f3d', '#9c3a4f', '#bb5b62', '#d4807a', '#e6a597', '#f2c8b8'];
   let groups;
   if (by === 'wineType') groups = TYPES.filter(([k]) => pts.some(p => p.w.wineType === k)).map(([k, n, c]) => ({ name: n, color: c, test: (w) => w.wineType === k, white: k === 'white' }));
+  else if (by === 'local') groups = groupsFor(by, pts).map((g, i) => ({ ...g, color: i === 0 ? '#7a1f3d' : '#8aa0b8' }));
   else groups = groupsFor(by, pts, 8).map((g, i) => ({ ...g, color: g.unknown ? '#dcd6d8' : g.other ? '#b8b0b3' : (by === 'vintage' ? VPAL : PAL)[i] }));
   shapeGroups = groupsFor($('#shapeBy').value, pts, SHAPES.length);
   // groups switched off in the legends: hidden from the chart, the best-value line and the table
@@ -1040,9 +1083,10 @@ function renderTable(list, scrollToHl) {
     return `<tr class="${cls}" ${w === state.highlight ? 'id="hlrow"' : ''}>
       <td class="c-wine"><span class="tdot" style="background:${TYPE_COLOR[w.wineType] || '#ccc'}" title="${esc(TYPE_NAME[w.wineType] || '')}"></span><a href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>${w.vintage && !String(w.name).includes(String(w.vintage)) ? ` <span class="muted">${esc(w.vintage)}</span>` : ''}
         ${w.packQty > 1 ? `<span class="pill" title="Bin Ends minimum quantity">min ${w.packQty}</span>` : ''}
-        ${state.frontier.has(w) ? '<span class="frtag" title="On the best-value frontier: no cheaper wine scores higher">best value</span>' : ''}
+        ${state.frontierAll?.has(w) ? '<span class="frtag" title="On the best-value frontier: no cheaper wine from any retailer scores higher">best value</span>'
+          : state.frontierLocal?.has(w) ? '<span class="frtag loc" title="On the local best-value frontier: no cheaper wine from a local retailer scores higher">best local value</span>' : ''}
         ${w.grape || w.country ? `<span class="sub2">${esc([w.grape, w.country].filter(Boolean).join(' · '))}</span>` : ''}</td>
-      <td class="num c-price"><b class="pr">${fmt$(w.price)}</b><div class="muted small shop">${esc(w.retailer)}</div>${listedAs(w) ? `<div class="muted small" style="white-space:nowrap" title="What the shop charges; the price above is for 750 ml">${esc(listedAs(w))}</div>` : ''}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
+      <td class="num c-price"><b class="pr">${fmt$(w.price)}</b><div class="muted small shop">${esc(w.retailer)}${isLocal(w) ? ' <span class="localtag" title="Local retailer">local</span>' : ''}</div>${listedAs(w) ? `<div class="muted small" style="white-space:nowrap" title="What the shop charges; the price above is for 750 ml">${esc(listedAs(w))}</div>` : ''}${w.regularPrice ? `<div class="muted small" style="text-decoration:line-through">${fmt$(w.regularPrice)}</div>` : ''}${w.mix6Price ? `<div class="muted small">mix-6 ${fmt$(w.mix6Price)}</div>` : ''}</td>
       <td class="num c-score">${w.best != null ? `<span class="score">${w.best}</span><span class="alt" title="raw score → Wine Spectator-calibrated score">best ${scoreBit(w, 'bestRaw')} → ${scoreBit(w, 'bestCal')}<br>avg ${scoreBit(w, 'avgRaw')} → ${scoreBit(w, 'avgCal')}</span>` : '<span class="muted">—</span>'}</td>
       <td class="c-crit">${crit || '<span class="muted small">none published</span>'}</td>
     </tr>`;
@@ -1204,7 +1248,14 @@ function detectType(url) {
   } catch { return null; }
 }
 function validUrl(u) { try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; } }
-const clean = (s) => ({ retailer: s.retailer || '', label: s.label || '', url: (s.url || '').trim(), type: s.type || 'auto', pack: Number(s.pack) || 1, enabled: s.enabled !== false });
+const clean = (s) => ({ retailer: s.retailer || '', label: s.label || '', url: (s.url || '').trim(), type: s.type || 'auto', pack: Number(s.pack) || 1, enabled: s.enabled !== false, local: s.local === true });
+// retailers ticked "Local" here, named the way wine.js names them (blank retailer → from the address)
+function siteRetailer(s) {
+  if (s.retailer) return s.retailer.trim();
+  const lr = lastRunFor(s.url); if (lr && lr.retailer) return lr.retailer;
+  try { const h = new URL(s.url).hostname.replace(/^www\./, ''); return KNOWN_RETAILERS[h] || h.split('.')[0].replace(/^\w/, c => c.toUpperCase()); } catch { return null; }
+}
+window.localFromSettings = () => (sites.loaded ? sites.list.filter(x => x.local).map(siteRetailer).filter(Boolean) : null);
 const isDirty = () => JSON.stringify(sites.list.map(clean)) !== sites.saved || optsDirty();
 
 async function loadSites() {
@@ -1215,6 +1266,8 @@ async function loadSites() {
   }
   sites.list = (list && list.length ? list : DEFAULT_SOURCES).map(clean);
   sites.saved = JSON.stringify(sites.list);
+  sites.loaded = !!list;                                   // only trust the ticks once they came from Firebase
+  if (state.wines.length) { computeLocal(); fillRetailers(); renderAll(); }
   let o = {};
   if (db) {
     try { const d = await db.collection('config').doc('settings').get(); if (d.exists) o = d.data(); }
@@ -1240,6 +1293,7 @@ function renderSites() {
     const lr = lastRunFor(s.url);
     return `<tr data-i="${i}" class="${s.enabled ? '' : 'off'} ${ok && !dup ? '' : 'invalid'}">
       <td style="text-align:center"><input type="checkbox" data-f="enabled" ${s.enabled ? 'checked' : ''}></td>
+      <td style="text-align:center"><input type="checkbox" data-f="local" ${s.local ? 'checked' : ''} title="Local retailer"></td>
       <td><input type="text" data-f="retailer" value="${esc(s.retailer)}" placeholder="auto"></td>
       <td><input type="text" data-f="label" value="${esc(s.label)}" placeholder="auto"></td>
       <td><input type="url" data-f="url" value="${esc(s.url)}" placeholder="https://…">
@@ -1255,7 +1309,7 @@ function renderSites() {
         <button class="iconbtn" data-act="del" title="Remove">✕</button>
       </td>
     </tr>`;
-  }).join('') || `<tr><td colspan="8" class="empty">No sites. Click “+ Add site”.</td></tr>`;
+  }).join('') || `<tr><td colspan="9" class="empty">No sites. Click “+ Add site”.</td></tr>`;
   updateSitesBar();
 }
 
@@ -1310,8 +1364,12 @@ document.querySelector('#sites tbody').addEventListener('input', (e) => {
   }
   // re-render on blur-type changes only, so typing keeps focus
   if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') renderSites(); else updateSitesBar();
+  if (f === 'local') { sites.loaded = true; computeLocal(); fillRetailers(); renderAll(); }   // results follow the ticks straight away
 });
-document.querySelector('#sites tbody').addEventListener('change', (e) => { if (e.target.dataset.f === 'url') renderSites(); });
+document.querySelector('#sites tbody').addEventListener('change', (e) => {
+  if (e.target.dataset.f === 'url') renderSites();
+  if (e.target.dataset.f === 'retailer' && state.wines.length) { computeLocal(); fillRetailers(); renderAll(); }   // after typing, not on each key
+});
 document.querySelector('#sites tbody').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-act]'); if (!btn) return;
   const i = +btn.closest('tr').dataset.i;
