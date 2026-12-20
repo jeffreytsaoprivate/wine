@@ -618,6 +618,13 @@ function applyCalibration() {
 }
 
 /* ── loading ── */
+// Wines that arrive after the first ones (those without critic scores): add them without losing the view.
+function addWines(more) {
+  const hl = state.highlight && `${state.highlight.retailer}|${state.highlight.url}`;
+  setData([...(state.raw || []), ...more], state.summary);
+  if (hl) state.highlight = state.wines.find(w => `${w.retailer}|${w.url}` === hl) || null;
+}
+let loadToken = 0;                             // a newer load (another run picked) makes an older one's late results stale
 /* @private */async function loadRuns() {
   if (!db) { status(fbState === 'connecting' ? 'Connecting to Firebase…' : `Firebase unavailable (${fbError}) — use Settings → "Load results JSON…" with wine-results.json`); showEmpty(); return; }
   status('Loading runs…');
@@ -629,10 +636,23 @@ function applyCalibration() {
 }
 
 async function loadRun(runDate, summary) {
+  const token = ++loadToken;
   status(`Loading ${runDate}…`);
   if (!summary) summary = (await db.collection(COL_RUNS).doc(runDate).get()).data();
-  const snap = await db.collection(COL_DEALS).where('runDate', '==', runDate).get();
-  setData(snap.docs.map(d => d.data()), summary);
+  if (summary && summary.scoredFirst) {
+    // newer runs: the critic-scored wines first (everything the chart needs), then the rest for the table
+    const first = await db.collection(COL_DEALS).where('runDate', '==', runDate).where('scored', '==', true).get();
+    if (token !== loadToken) return;
+    setData(first.docs.map(d => d.data()), summary);
+    status(`Showing ${state.wines.length} critic-scored wines · loading the others…`);
+    const rest = await db.collection(COL_DEALS).where('runDate', '==', runDate).where('scored', '==', false).get();
+    if (token !== loadToken) return;
+    addWines(rest.docs.map(d => d.data()));
+  } else {
+    const snap = await db.collection(COL_DEALS).where('runDate', '==', runDate).get();
+    if (token !== loadToken) return;
+    setData(snap.docs.map(d => d.data()), summary);
+  }
   status(`Loaded ${state.wines.length} wines from Firebase`);
   // older runs counted a wine once per collection it was listed in; show the number actually loaded
   const opt = [...$('#runSel').options].find(o => o.value === runDate);
@@ -651,7 +671,19 @@ function loadPublic() {
     setData(d.wines, d.summary);
     const when = d.summary?.finished ? new Date(d.summary.finished).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : d.summary?.runDate;
     $('#runInfo').textContent = when ? `Updated ${when}` : '';
-    status(`${state.wines.length} wines`);
+    if (!d.summary?.moreFile) { status(`${state.wines.length} wines`); return; }
+    // the wines without critic scores come in a second file, fetched after the chart is up
+    status(`Showing ${state.wines.length} critic-scored wines · loading ${d.summary.moreCount ?? 'the other'} more…`);
+    const m = document.createElement('script');
+    m.src = `${d.summary.moreFile}?t=${Date.now()}`;
+    m.onload = () => {
+      const more = window.WINE_DATA_MORE;
+      if (!more || more.runDate !== d.summary.runDate) { status(`${state.wines.length} wines (the rest are still being updated; reload in a minute)`); return; }
+      addWines(more.wines || []);
+      status(`${state.wines.length} wines`);
+    };
+    m.onerror = () => status(`${state.wines.length} critic-scored wines (couldn't load the others)`);
+    document.head.appendChild(m);
   };
   sc.onerror = () => { status('Could not load wine-data.js'); showEmpty(); };
   document.head.appendChild(sc);
@@ -680,6 +712,7 @@ function setData(wines, summary) {
     if (c.key === 'GP' && !/\bpe[ñn][ií]n\b/i.test(raw)) return false;     // "openin(g)" matched as Peñín
     return true;
   };
+  state.raw = wines;                          // as received, so wines fetched later can be added (addWines)
   // same wine listed in several collections (older runs and JSON files) → keep one
   const seenW = new Set();
   wines = wines.filter(w => { const k = `${w.retailer}|${w.url || `${w.name}|${w.vintage}|${w.sizeMl}`}`; if (seenW.has(k)) return false; seenW.add(k); return true; });
@@ -693,6 +726,7 @@ function setData(wines, summary) {
     if (w.country === undefined) w.country = countryOf(w);
     if (w.grape === undefined) w.grape = grapeOf(w);
   }
+  const keepSel = ['#countrySel', '#grapeSel', '#typeSel', '#criticSel'].map(id => [id, $(id).value]);
   const opts = (key, all) => `<option value="">${all}</option>` + Object.entries(state.wines.reduce((m, w) => { if (w[key]) m[w[key]] = (m[w[key]] || 0) + 1; return m; }, {}))
     .sort((a, b) => b[1] - a[1]).map(([k, n]) => `<option value="${esc(k)}">${esc(k)} (${n})</option>`).join('');
   $('#countrySel').innerHTML = opts('country', 'All countries');
@@ -700,6 +734,7 @@ function setData(wines, summary) {
   $('#typeSel').innerHTML = '<option value="">All types</option>' + TYPES.filter(([k]) => state.wines.some(w => w.wineType === k))
     .map(([k, n]) => `<option value="${k}">${esc(n)} (${state.wines.filter(w => w.wineType === k).length})</option>`).join('');
   computeLocal(); fillRetailers();
+  for (const [id, v] of keepSel) if (v && [...$(id).options].some(o => o.value === v)) $(id).value = v;   // a refresh keeps your filters
   const crits = [...new Set(wines.flatMap(w => (w.criticScores || []).map(c => c.key)))].sort((a, b) => CRITIC_ORDER.indexOf(a) - CRITIC_ORDER.indexOf(b));
   $('#criticSel').innerHTML = '<option value="">Any critic</option>' + crits.map(k => `<option value="${esc(k)}">${esc(CRITIC_NAMES[k] || k)} (${wines.filter(w => (w.criticScores || []).some(c => c.key === k)).length})</option>`).join('');
   renderAll();
