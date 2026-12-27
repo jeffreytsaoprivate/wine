@@ -33,6 +33,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:5px 4px;cursor:pointer;white-space:nowrap;user-select:none;font-size:13px}th.n{text-align:right}
 td{border-bottom:1px solid var(--rule);padding:4px 4px;vertical-align:top;line-height:1.3}
+.fr{display:inline-block;font-size:11px;font-weight:600;line-height:1.2;padding:1px 6px;border-radius:9px;border:1.5px dashed rgba(128,128,128,.8);color:var(--mut);vertical-align:1px;white-space:nowrap}
+.fr.in{border-style:solid;background:rgba(128,128,128,.22);color:var(--ink)}
 .sub{font-size:11.5px;color:var(--mut);line-height:1.3}.sub a{color:var(--sl)}
 td.yr{white-space:nowrap;font-variant-numeric:tabular-nums}td.loc{white-space:nowrap}
 #tbl{font-size:13.5px}
@@ -43,6 +45,7 @@ a{color:var(--sl)}
 .sold{font-size:12px;color:var(--mut)}
 .more{margin-top:12px}
 #status{color:var(--mut);font-size:14px}
+.thead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}.thead .chk{display:flex;gap:8px;font-size:15px}
 .gear{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;color:var(--ink);border-radius:50%}
 .gear:hover,.gear:focus-visible{background:var(--pan)}
 .fbbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:12px 0;font-size:14px;color:var(--mut)}
@@ -108,7 +111,7 @@ code{font-size:.92em}
 </div></section>
 
 <section class="band main" style="background:var(--pan)"><div class="wrap">
-  <h2 id="tblTitle">Wines</h2>
+  <div class="thead"><h2 id="tblTitle">Wines</h2><label class="chk"><input type="checkbox" id="fFront"> Frontier wines only</label></div>
   <div class="scroll"><table id="tbl"><thead><tr>
     <th data-k="year">Year</th><th data-k="name">Wine</th><th data-k="score" class="n">Pts</th><th data-k="price" class="n">WS</th><th data-k="disc" class="n">Local</th>
   </tr></thead><tbody></tbody></table></div>
@@ -167,6 +170,7 @@ const SVG={crossRot:'<path d="M2.5 2.5 11.5 11.5M11.5 2.5 2.5 11.5" stroke-width
 function legend(shapes){$('shapeKey').innerHTML=shapes.map(([l,ps])=>`<span style="margin-right:14px;white-space:nowrap"><svg width="14" height="14" style="vertical-align:-2px;margin-right:5px" fill="none" stroke="currentColor" stroke-width="1.3">${SVG[ps]}</svg>${esc(l)}</span>`).join('');}
 const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
 let chart;
+const FRONT={all:new Set(),in:new Set()};   // offers on the value frontier (all listings / in stock), shared with the table
 function draw(){
   const v=view();
   const edge=css('--mut')||'#888';
@@ -177,8 +181,8 @@ function draw(){
     return {label,pointStyle:ps,data,backgroundColor:data.map(p=>discCol(p.o.disc)),borderColor:data.map(p=>discEdge(p.o.disc)),borderWidth:ps==='crossRot'?2.2:1.2,order:2};});
   const ink=getComputedStyle(document.body).color;
   // Pareto frontier: walk offers from cheapest up, keep each one that beats every cheaper offer's score; vertices sit on the plotted points
-  const front=list=>{const pts=[];let best=-1;for(const {w,o} of list.slice().sort((a,b)=>a.o.p-b.o.p||b.w.score-a.w.score)){if(w.score>best){best=w.score;pts.push({x:w.score+jit(w),y:o.p});}}return pts;};
-  const fAll=front(all),fIn=front(all.filter(x=>x.o.stock));
+  const front=(list,mark)=>{const pts=[];let best=-1;mark.clear();for(const {w,o} of list.slice().sort((a,b)=>a.o.p-b.o.p||b.w.score-a.w.score)){if(w.score>best){best=w.score;pts.push({x:w.score+jit(w),y:o.p});mark.add(o);}}return pts;};
+  const fAll=front(all,FRONT.all),fIn=front(all.filter(x=>x.o.stock),FRONT.in);
   sets.push({type:'line',label:'Value frontier, all',data:fAll,borderColor:'rgba(128,128,128,.55)',borderDash:[8,6],borderWidth:3.5,pointRadius:0,fill:false,order:3,stepped:'before'});
   sets.push({type:'line',label:'Value frontier, in stock',data:fIn,borderColor:'rgba(128,128,128,.7)',borderWidth:4,pointRadius:0,fill:false,order:3,stepped:'before'});
   legend(SHAPES);
@@ -205,7 +209,10 @@ function kpis(v){
   $('kpis').innerHTML=[[found.toLocaleString(),'wines in view found locally'],[below.length+' of '+off.length,'local prices below the WS price'],[off.length?(med*100).toFixed(0)+'%':'–','median discount vs WS price'],[best?(best.o.disc*100).toFixed(0)+'%':'–',best?`best: ${esc(best.w.winery)} (${best.w.year}) at ${esc(best.o.shop)}`:'best discount']]
     .map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
 }
+const badge=r=>{const fin=r.shown.find(o=>FRONT.in.has(o)),fall=r.shown.find(o=>FRONT.all.has(o));if(!fin&&!fall)return '';
+  const o=fin||fall;return ` <span class="fr${fin?' in':''}" title="On the ${fin?'in-stock':'all-listings'} value frontier: no ${fin?'in-stock ':''}wine in view scores as high for less (${esc(o.shop)} $${o.p.toFixed(0)})">${fin?'Frontier':'Frontier (incl. sold out)'}</span>`;};
 function table(v){
+  if($('fFront').checked)v=v.filter(w=>w.shown.some(o=>FRONT.all.has(o)||FRONT.in.has(o)));
   const rows=v.map(w=>{const o=w.shown[0];return {...w,name:w.winery+' '+w.wine,local:o?o.p:null,disc:o?o.disc:null,shop:o?o.shop:'',o};});
   const k=S.sortK,d=S.sortD;
   rows.sort((a,b)=>{const x=a[k],y=b[k];if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x>y?1:x<y?-1:0)*d||(b.year-a.year)||(a.rank-b.rank);});
@@ -216,7 +223,7 @@ function table(v){
     const flags=o?[o.v&&!o.same?o.v:'',o.stock?'':'sold out'].filter(Boolean).join(' · '):'';
     const loc=o?`$${o.p.toFixed(0)} <span class="${o.disc>0?'good':'bad'}">${o.disc>0?'−':'+'}${Math.abs(o.disc*100).toFixed(0)}%</span><div class="sub"><a href="${esc(o.url)}" title="${esc(o.title)}">${esc(o.shop)}</a>${flags?' · '+esc(flags):''}</div>`:'<span class="sub">–</span>';
     const extra=r.shown.length>1?`<div class="sub">${r.shown.slice(1).map(x=>`<a href="${esc(x.url)}" title="${esc(x.title)}">${esc(x.shop)}</a> $${x.p.toFixed(0)}`).join(' · ')}</div>`:'';
-    return `<tr><td class="yr">${r.year}<div class="sub">#${r.rank}</div></td><td><b>${esc(r.winery)}</b> ${esc(r.wine)} ${esc(r.vint)}<div class="sub">${esc(meta)}</div></td><td class="n">${r.score}</td><td class="n">$${r.price}</td><td class="n loc">${loc}${extra}</td></tr>`;}).join('');
+    return `<tr><td class="yr">${r.year}<div class="sub">#${r.rank}</div></td><td><b>${esc(r.winery)}</b> ${esc(r.wine)} ${esc(r.vint)}${badge(r)}<div class="sub">${esc(meta)}</div></td><td class="n">${r.score}</td><td class="n">$${r.price}</td><td class="n loc">${loc}${extra}</td></tr>`;}).join('');
   $('moreBtn').hidden=rows.length<=S.limit;$('moreBtn').textContent=`Show ${Math.min(150,rows.length-S.limit)} more of ${rows.length-S.limit}`;
 }
 let EXT;
@@ -236,6 +243,7 @@ function init(data){
   regionOpts();restore();draw();
 }
 document.querySelectorAll('#tbl th').forEach(th=>th.addEventListener('click',()=>{const k=th.dataset.k;S.sortD=S.sortK===k?-S.sortD:(['disc','score','price','local','year'].includes(k)?-1:1);S.sortK=k;S.limit=150;table(view());}));
+$('fFront').addEventListener('change',()=>{S.limit=150;table(view());});
 $('moreBtn').addEventListener('click',()=>{S.limit+=150;table(view());});
 $('fCountry').addEventListener('change',()=>{regionOpts();save();S.limit=150;draw();});
 for(const k of KEYS)if(k!=='fCountry')$(k).addEventListener('change',()=>{save();S.limit=150;draw();});
