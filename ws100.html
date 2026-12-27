@@ -136,7 +136,7 @@ const DEFAULT_RETAILERS=[
   {code:'S',name:'Saratoga Wine',platform:'woocommerce',url:'https://www.saratogawine.com',productPath:'/product/',maxPages:0,searchEach:true,enabled:true}];
 let SHOPS={};            // code -> {name,url,productPath}, from the data file
 let shopNames=[];        // retailer names present in the data, in settings order
-const SHAPE_LIST=['circle','rectRot','rect','triangle','star','crossRot'];
+const SHAPE_LIST=['circle','rectRot','rect','triangle','star'];
 const COL={R:"Red",W:"White",P:"Rosé",O:"Other"},TYP={s:"Still",k:"Sparkling",d:"Dessert"};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -160,9 +160,11 @@ function view(){
 const jit=w=>(((w.rank*37+w.year*11)%13)-6)*0.045;
 const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t));
 const discCol=d=>{const t=Math.min(1,Math.abs(d)/0.4);const c=d>=0?mix([255,255,255],[26,140,70],t):mix([255,255,255],[214,32,28],t);return `rgba(${c[0]},${c[1]},${c[2]},0.92)`;};
+// outline: same scale, darker than the fill (grey at no discount, deep green / deep red at the ends)
+const discEdge=d=>{const t=Math.min(1,Math.abs(d)/0.4);const c=d>=0?mix([140,140,140],[8,80,36],t):mix([140,140,140],[140,12,10],t);return `rgb(${c[0]},${c[1]},${c[2]})`;};
 // point area grows with the discount: 4 px at or above the WS price, ~11 px at 5% off, ~18 px at 20% off, 26 px at 50%+ off
 const rad=d=>4+Math.sqrt(Math.max(0,Math.min(d,0.5))/0.5)*22;
-const SVG={circle:'<circle cx="7" cy="7" r="5.5"/>',triangle:'<path d="M7 1.5 12.5 12H1.5Z"/>',rectRot:'<path d="M7 1 13 7 7 13 1 7Z"/>',rect:'<rect x="2" y="2" width="10" height="10"/>'};
+const SVG={crossRot:'<path d="M2.5 2.5 11.5 11.5M11.5 2.5 2.5 11.5" stroke-width="2"/>',circle:'<circle cx="7" cy="7" r="5.5"/>',triangle:'<path d="M7 1.5 12.5 12H1.5Z"/>',rectRot:'<path d="M7 1 13 7 7 13 1 7Z"/>',rect:'<rect x="2" y="2" width="10" height="10"/>'};
 function legend(shapes){$('shapeKey').innerHTML=shapes.map(([l,ps])=>`<span style="margin-right:14px;white-space:nowrap"><svg width="14" height="14" style="vertical-align:-2px;margin-right:5px" fill="none" stroke="currentColor" stroke-width="1.3">${SVG[ps]}</svg>${esc(l)}</span>`).join('');}
 const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
 let chart;
@@ -170,10 +172,10 @@ function draw(){
   const v=view();
   const edge=css('--mut')||'#888';
   const mode=$('fShape').value;
-  const SHAPES=mode==='stock'?[['In stock','circle',o=>o.stock],['Sold out','triangle',o=>!o.stock]]:shopNames.map((n,i)=>[n,SHAPE_LIST[i%SHAPE_LIST.length],o=>o.shop===n]);
+  const SHAPES=mode==='stock'?[['In stock','circle',o=>o.stock],['Sold out','crossRot',o=>!o.stock]]:shopNames.map((n,i)=>[n,SHAPE_LIST[i%SHAPE_LIST.length],o=>o.shop===n]);
   const all=v.flatMap(w=>w.shown.map(o=>({w,o})));
-  const sets=SHAPES.map(([label,ps,f])=>{const data=all.filter(x=>f(x.o)).map(({w,o})=>({x:w.score+jit(w),y:o.p,r:rad(o.disc)*(ps==='circle'?1:1.15),w,o}));
-    return {label,pointStyle:ps,data,backgroundColor:data.map(p=>discCol(p.o.disc)),borderColor:edge,borderWidth:.8,order:2};});
+  const sets=SHAPES.map(([label,ps,f])=>{const data=all.filter(x=>f(x.o)).map(({w,o})=>({x:w.score+jit(w),y:o.p,r:rad(o.disc),w,o}));
+    return {label,pointStyle:ps,data,backgroundColor:data.map(p=>discCol(p.o.disc)),borderColor:data.map(p=>discEdge(p.o.disc)),borderWidth:ps==='crossRot'?2.2:1.2,order:2};});
   const ink=getComputedStyle(document.body).color;
   // Pareto frontier: walk offers from cheapest up, keep each one that beats every cheaper offer's score; vertices sit on the plotted points
   const front=list=>{const pts=[];let best=-1;for(const {w,o} of list.slice().sort((a,b)=>a.o.p-b.o.p||b.w.score-a.w.score)){if(w.score>best){best=w.score;pts.push({x:w.score+jit(w),y:o.p});}}return pts;};
@@ -181,7 +183,7 @@ function draw(){
   sets.push({type:'line',label:'Value frontier, all',data:fAll,borderColor:'rgba(128,128,128,.55)',borderDash:[8,6],borderWidth:3.5,pointRadius:0,fill:false,order:3,stepped:'before'});
   sets.push({type:'line',label:'Value frontier, in stock',data:fIn,borderColor:'rgba(128,128,128,.7)',borderWidth:4,pointRadius:0,fill:false,order:3,stepped:'before'});
   legend(SHAPES);
-  const ic=getComputedStyle(document.body).color,grid=css('--rule')||'#ddd';
+  const ic=getComputedStyle(document.body).color,grid='rgba(128,128,128,.14)';
   const linkPlugin={id:'none'};
   const {pmin,pmax,smin,smax}=EXT;
   if(chart)chart.destroy();
