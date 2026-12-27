@@ -125,7 +125,7 @@ code{font-size:.92em}
   <div class="legend" id="legend">
     <span style="display:flex;align-items:center;gap:8px">40%+ more expensive<b style="display:inline-block;width:160px;height:12px;border:1px solid var(--rule);background:linear-gradient(90deg,rgb(214,32,28),#fff,rgb(26,140,70))"></b>40%+ cheaper than WS price</span>
     <span id="shapeKey"></span>
-    <span><svg width="14" height="14" style="vertical-align:-2px;margin-right:5px" fill="none" stroke="#8a8a8a" stroke-width="1.6" stroke-dasharray="1.6 2" stroke-linecap="round"><path d="M2.5 2.5 11.5 11.5M11.5 2.5 2.5 11.5"/></svg>not found locally (at WS price)</span>
+    <span><svg width="14" height="14" style="vertical-align:-2px;margin-right:5px" fill="none" stroke="#8a8a8a" stroke-width="1.3" stroke-dasharray="1 1.9" stroke-linecap="round"><path d="M4 4 10 10M10 4 4 10"/></svg>not found locally (at WS price)</span>
     <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.55)" stroke-width="3.5" stroke-dasharray="8 6"/></svg> best value, incl. sold out &amp; not found</span>
     <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.7)" stroke-width="4"/></svg> best value, in stock</span>
     <span>click an axis to toggle log scale · tap a point for details</span>
@@ -195,8 +195,8 @@ function legend(shapes){$('shapeKey').innerHTML=shapes.map(([l,ps])=>`<span styl
 const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
 let chart;
 // dotted x used for wines no retailer carries (Chart.js has no dotted point style, so it is drawn once on a small canvas)
-const DOTX=(()=>{const k=2,n=14,c=document.createElement('canvas');c.width=c.height=n*k;c.style.width=c.style.height=n+'px';
-  const g=c.getContext&&c.getContext('2d');if(g){g.scale(k,k);g.strokeStyle='#8a8a8a';g.lineWidth=1.7;g.lineCap='round';g.setLineDash([1.5,2.4]);g.beginPath();g.moveTo(2.5,2.5);g.lineTo(11.5,11.5);g.moveTo(11.5,2.5);g.lineTo(2.5,11.5);g.stroke();}
+const DOTX=(()=>{const k=3,n=9,c=document.createElement('canvas');c.width=c.height=n*k;c.style.width=c.style.height=n+'px';
+  const g=c.getContext&&c.getContext('2d');if(g){g.scale(k,k);g.strokeStyle='#8a8a8a';g.lineWidth=1.3;g.lineCap='round';g.setLineDash([1,1.9]);g.beginPath();g.moveTo(1.5,1.5);g.lineTo(7.5,7.5);g.moveTo(7.5,1.5);g.lineTo(1.5,7.5);g.stroke();}
   const img=new Image(n,n);img.src=c.toDataURL?c.toDataURL():'';return img;})();
 const FRONT={all:new Set(),in:new Set()};
 const MISS=new WeakMap();   // stand-in 'offer' at the WS price for each wine no retailer carries   // offers on the value frontier (all listings / in stock), shared with the table
@@ -217,7 +217,7 @@ function draw(){
   sets.push({type:'line',label:'Best value, incl. sold out & not found',data:fAll,borderColor:'rgba(128,128,128,.55)',borderDash:[8,6],borderWidth:3.5,pointRadius:0,fill:false,order:3,stepped:'before'});
   sets.push({type:'line',label:'Best value, in stock',data:fIn,borderColor:'rgba(128,128,128,.7)',borderWidth:4,pointRadius:0,fill:false,order:3,stepped:'before'});
   // wines no retailer carries: dotted grey x at the Wine Spectator price (not part of the best-value lines)
-  if(miss.length)sets.push({label:'Not found locally',pointStyle:DOTX,data:miss.map(w=>({x:w.score+jit(w),y:w.price,r:7,w})),backgroundColor:'transparent',borderColor:'transparent',order:2.5});
+  if(miss.length)sets.push({label:'Not found locally',pointStyle:DOTX,data:miss.map(w=>({x:w.score+jit(w),y:w.price,r:4.5,w})),backgroundColor:'transparent',borderColor:'transparent',order:2.5});
   legend(SHAPES);
   const ic=getComputedStyle(document.body).color,grid='rgba(128,128,128,.14)';
   const linkPlugin={id:'none'};
