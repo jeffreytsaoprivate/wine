@@ -1,4 +1,4 @@
-<title>Top 100 Boston prices</title>
+<title>Wine Spectator 100 - latest prices</title>
 <meta name="claude:search" content="Interactive bubble chart of Wine Spectator's Top 100 wines from 2013 to 2026, plotting score against today's price at Gordon's, Bin Ends and Saratoga Wine, colored and sized by discount, with value frontier lines. Filters for symbols, list year, color, type, country, region, retailer and stock, plus a sortable table of all 1,400 wines.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,7 +11,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-s
 .band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
 .tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:13px;padding:4px 10px;margin-bottom:14px}
-h1{font:600 clamp(30px,4.6vw,48px)/1.05 "Source Serif 4",Georgia,serif;margin:0 0 10px}
+h1{font:600 clamp(30px,4.6vw,48px)/1.05 "Source Serif 4",Georgia,serif;margin:0 0 10px;padding-right:52px}
 h2{font:600 26px/1.15 "Source Serif 4",Georgia,serif;margin:0 0 12px}
 .lede{max-width:72ch;color:var(--mut);margin:0}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-top:2px solid var(--ink);margin-top:20px}
@@ -76,15 +76,26 @@ code{font-size:.92em}
  .chartbox{height:58vh;min-height:300px;margin-top:8px}
  .legend{font-size:12px;gap:4px 12px}
  .legend b{width:90px!important}
- .note{font-size:12px}
+ .note{font-size:13px}
+ .filters label{font-size:13px}
+ .legend{font-size:13px}
+ .chartbox{height:62vh;min-height:320px;max-height:520px}
+ #tbl{font-size:14px;table-layout:fixed;width:100%}
+ #tbl th,#tbl td{padding:5px 3px}
+ #tbl th:nth-child(1){width:3.4em}#tbl th:nth-child(3){width:2.4em}#tbl th:nth-child(4){width:3.3em}#tbl th:nth-child(5){width:6.6em}
+ #tbl td:nth-child(2){overflow-wrap:anywhere}
+ td.loc{white-space:normal}
+ #tbl .sub{font-size:12.5px}
+ .fr{font-size:11.5px;padding:1px 6px}
+ .thead h2{font-size:20px}
+ .band .wrap>.scroll{overflow-x:visible}
 }
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:6px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:1px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 </style>
 
 <section class="band"><div class="wrap" style="position:relative">
   <a href="#settings" id="gear" class="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
-  <span class="tab">Wine Spectator Top 100 · 2013–2026</span>
-  <h1 id="headline">Local Boston prices on fourteen years of Top 100 wines</h1>
+  <h1 id="headline">Wine Spectator 100 - latest prices</h1>
   <p class="lede">Each point is a Top 100 wine at its price today at Gordon's, Bin Ends or Saratoga Wine, plotted by score. Green means cheaper than Wine Spectator's listed release price, white about the same, red more expensive. The value frontier traces the lowest price for each score level. The list year is the year Wine Spectator published that score. <span id="updated"></span></p>
   <div class="kpis" id="kpis"><div><b>…</b><span id="status">Loading 1,400 wines</span></div></div>
 </div></section>
@@ -194,8 +205,8 @@ function draw(){
   const {pmin,pmax,smin,smax}=EXT;
   if(chart)chart.destroy();
   chart=new Chart($('chart'),{type:'bubble',data:{datasets:sets},plugins:[linkPlugin],options:{maintainAspectRatio:false,animation:false,
-    scales:{x:{title:{display:true,text:'Wine Spectator score',color:ic},min:smin-.6,max:smax+.6,ticks:{stepSize:1,color:ic,callback:v=>Number.isInteger(v)?v:''},grid:{color:grid}},
-            y:{type:S.log?'logarithmic':'linear',title:{display:true,text:'Price per bottle (USD)',color:ic},min:S.log?pmin*0.85:0,max:pmax*1.1,ticks:{color:ic,callback:v=>!S.log||[10,15,20,30,50,75,100,150,200,300,500,750,1000].includes(v)?'$'+v:''},grid:{color:grid}}},
+    scales:{x:{title:{display:true,text:'Wine Spectator score',color:ic,font:{size:13}},min:smin-.6,max:smax+.6,ticks:{stepSize:1,color:ic,font:{size:12},callback:v=>Number.isInteger(v)?v:''},grid:{color:grid}},
+            y:{type:S.log?'logarithmic':'linear',title:{display:true,text:'Price per bottle (USD)',color:ic,font:{size:13}},min:S.log?pmin*0.85:0,max:pmax*1.1,ticks:{color:ic,font:{size:12},callback:v=>!S.log||[10,15,20,30,50,75,100,150,200,300,500,750,1000].includes(v)?'$'+v:''},grid:{color:grid}}},
     plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const {w,o}=c.raw;if(!w)return `${c.dataset.label}: ${Math.round(c.raw.x)} pts at $${c.raw.y.toFixed(2)}`;const base=`${w.year} list #${w.rank}: ${w.winery} ${w.wine} ${w.vint} · ${w.score} pts`;
       if(!o)return [base,`Wine Spectator: $${w.price}`];
       return [base,`${o.shop}: $${o.p.toFixed(2)} (${o.v||'vintage n/a'}${o.stock?'':', sold out'}) vs WS $${w.price}`,`${o.disc>=0?'Discount':'Premium'}: ${Math.abs(o.disc*100).toFixed(0)}%`];}}}},
