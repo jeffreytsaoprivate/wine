@@ -25,6 +25,8 @@ h2{font:600 26px/1.15 "Source Serif 4",Georgia,serif;margin:0 0 12px}
 .kpis span{font-size:13px;color:var(--mut)}
 .filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;background:var(--pan);padding:14px}
 .filters label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:4px}
+input[type=search]{font:16px Inter,sans-serif;min-height:44px;padding:6px 12px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:22px;width:100%}
+.srch{flex:1 1 100%;grid-column:1/-1}
 select{font:16px Inter,sans-serif;min-height:44px;padding:6px 10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:4px}
 .chk{flex-direction:row!important;align-items:center;min-height:44px;color:var(--ink)!important;font-size:15px!important}
 .chk input{width:20px;height:20px;accent-color:var(--red)}
@@ -106,6 +108,7 @@ code{font-size:.92em}
 
 <section class="band main" style="padding-top:0"><div class="wrap">
   <div class="filters">
+    <label class="srch">Search<input type="search" id="fQ" placeholder="Winery, wine, region, vintage, shop…" autocomplete="off" enterkeyhint="search"></label>
     <label>Symbols<select id="fShape"><option value="stock">In stock / sold out</option><option value="shop">Retailer</option></select></label>
     <label>List year<select id="fYear"></select></label>
     <label>Color<select id="fColor"></select></label>
@@ -171,10 +174,12 @@ const save=()=>{try{const s={log:S.log};for(const k of KEYS){const el=$(k);s[k]=
 function restore(){try{const s=JSON.parse(localStorage.getItem('wt100b')||'{}');for(const k of KEYS)if(k in s){const el=$(k);if(el.type==='checkbox')el.checked=s[k];else{if(k==='fRegion')regionOpts();if([...el.options].some(o=>o.value===s[k]))el.value=s[k];}}if(s.log!==undefined)S.log=s.log;}catch(e){}}
 
 const offerOk=o=>($('fShop').value==='All'||o.shop===$('fShop').value)&&(!$('fStock').checked||o.stock)&&(!$('fVint').checked||o.same);
+const fold=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function view(){
   const yr=$('fYear').value;
+  const terms=fold($('fQ').value).split(/\s+/).filter(Boolean);
   const f={c:$('fColor').value,t:$('fType').value,co:$('fCountry').value,r:$('fRegion').value};
-  return wines.filter(w=>(yr==='All'||w.year===+yr)&&(f.c==='All'||w.color===f.c)&&(f.t==='All'||w.type===f.t)&&(f.co==='All'||w.country===f.co)&&(f.r==='All'||w.region===f.r))
+  return wines.filter(w=>(yr==='All'||w.year===+yr)&&(f.c==='All'||w.color===f.c)&&(f.t==='All'||w.type===f.t)&&(f.co==='All'||w.country===f.co)&&(f.r==='All'||w.region===f.r)&&(!terms.length||terms.every(t=>w.hay.includes(t))))
     .map(w=>({...w,shown:w.offers.filter(offerOk)}))
     .filter(w=>!$('fOnlyLocal').checked||w.shown.length);
 }
@@ -253,6 +258,7 @@ function init(data){
   for(const [c,v] of Object.entries(data.shops||{}))SHOPS[c]=typeof v==='string'?{...(SHOPS[c]||{url:'',productPath:'/products/'}),name:v}:v;
   for(const m of data.offers){const w=byKey.get(m[0]+'-'+m[1]);if(!w||!w.price)continue;const sh=SHOPS[m[2]]||{name:m[2],url:'',productPath:'/'};const shop=sh.name;
     w.offers.push({shop,p:m[3],reg:m[4],v:m[5],stock:!!m[6],url:sh.url+(sh.productPath||'/')+m[7],title:m[8],same:m[5]===w.vint,disc:(w.price-m[3])/w.price});}
+  for(const w of wines)w.hay=fold([w.winery,w.wine,w.vint,w.year,w.country,w.region,w.color,w.type,...w.offers.flatMap(o=>[o.shop,o.title])].join(' '));
   for(const w of wines)w.offers.sort((a,b)=>(b.stock-a.stock)||(a.p-b.p));   // in stock first, then cheapest
   {const ps=wines.flatMap(w=>w.offers.map(o=>o.p)),ss=wines.filter(w=>w.offers.length).map(w=>w.score);EXT={pmin:Math.max(5,Math.min(...ps)),pmax:Math.max(...ps),smin:Math.min(...ss),smax:Math.max(...ss)};}
   const years=[...new Set(wines.map(w=>w.year))].sort((a,b)=>b-a);
@@ -262,6 +268,7 @@ function init(data){
   regionOpts();restore();draw();
 }
 document.querySelectorAll('#tbl th').forEach(th=>th.addEventListener('click',()=>{const k=th.dataset.k;S.sortD=S.sortK===k?-S.sortD:(['disc','score','price','local','year'].includes(k)?-1:1);S.sortK=k;S.limit=150;table(view());}));
+let qT;$('fQ').addEventListener('input',()=>{clearTimeout(qT);qT=setTimeout(()=>{S.limit=150;draw();},200);});
 $('fFront').addEventListener('change',()=>{S.limit=150;table(view());});
 $('moreBtn').addEventListener('click',()=>{S.limit+=150;table(view());});
 $('fCountry').addEventListener('change',()=>{regionOpts();save();S.limit=150;draw();});
