@@ -126,7 +126,7 @@ code{font-size:.92em}
     <span style="display:flex;align-items:center;gap:8px">40%+ more expensive<b style="display:inline-block;width:160px;height:12px;border:1px solid var(--rule);background:linear-gradient(90deg,rgb(214,32,28),#fff,rgb(26,140,70))"></b>40%+ cheaper than WS price</span>
     <span id="shapeKey"></span>
     <span><svg width="14" height="14" style="vertical-align:-2px;margin-right:5px" fill="none" stroke="#8a8a8a" stroke-width="1.6" stroke-dasharray="1.6 2" stroke-linecap="round"><path d="M2.5 2.5 11.5 11.5M11.5 2.5 2.5 11.5"/></svg>not found locally (at WS price)</span>
-    <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.55)" stroke-width="3.5" stroke-dasharray="8 6"/></svg> best value, incl. sold out</span>
+    <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.55)" stroke-width="3.5" stroke-dasharray="8 6"/></svg> best value, incl. sold out &amp; not found</span>
     <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.7)" stroke-width="4"/></svg> best value, in stock</span>
     <span>click an axis to toggle log scale · tap a point for details</span>
   </div>
@@ -181,7 +181,7 @@ function view(){
   const terms=fold($('fQ').value).split(/\s+/).filter(Boolean);
   const f={c:$('fColor').value,t:$('fType').value,co:$('fCountry').value,r:$('fRegion').value};
   return wines.filter(w=>(yr==='All'||w.year===+yr)&&(f.c==='All'||w.color===f.c)&&(f.t==='All'||w.type===f.t)&&(f.co==='All'||w.country===f.co)&&(f.r==='All'||w.region===f.r)&&(!terms.length||terms.every(t=>w.hay.includes(t))))
-    .map(w=>({...w,shown:w.offers.filter(offerOk)}))
+    .map(w=>({...w,src:w,shown:w.offers.filter(offerOk)}))
     .filter(w=>!$('fOnlyLocal').checked||w.shown.length);
 }
 const jit=w=>(((w.rank*37+w.year*11)%13)-6)*0.045;
@@ -198,7 +198,8 @@ let chart;
 const DOTX=(()=>{const k=2,n=14,c=document.createElement('canvas');c.width=c.height=n*k;c.style.width=c.style.height=n+'px';
   const g=c.getContext&&c.getContext('2d');if(g){g.scale(k,k);g.strokeStyle='#8a8a8a';g.lineWidth=1.7;g.lineCap='round';g.setLineDash([1.5,2.4]);g.beginPath();g.moveTo(2.5,2.5);g.lineTo(11.5,11.5);g.moveTo(11.5,2.5);g.lineTo(2.5,11.5);g.stroke();}
   const img=new Image(n,n);img.src=c.toDataURL?c.toDataURL():'';return img;})();
-const FRONT={all:new Set(),in:new Set()};   // offers on the value frontier (all listings / in stock), shared with the table
+const FRONT={all:new Set(),in:new Set()};
+const MISS=new WeakMap();   // stand-in 'offer' at the WS price for each wine no retailer carries   // offers on the value frontier (all listings / in stock), shared with the table
 function draw(){
   const v=view();
   const edge=css('--mut')||'#888';
@@ -210,11 +211,12 @@ function draw(){
   const ink=getComputedStyle(document.body).color;
   // Pareto frontier: walk offers from cheapest up, keep each one that beats every cheaper offer's score; vertices sit on the plotted points
   const front=(list,mark)=>{const pts=[];let best=-1;mark.clear();for(const {w,o} of list.slice().sort((a,b)=>a.o.p-b.o.p||b.w.score-a.w.score)){if(w.score>best){best=w.score;pts.push({x:w.score+jit(w),y:o.p});mark.add(o);}}return pts;};
-  const fAll=front(all,FRONT.all),fIn=front(all.filter(x=>x.o.stock),FRONT.in);
-  sets.push({type:'line',label:'Best value, incl. sold out',data:fAll,borderColor:'rgba(128,128,128,.55)',borderDash:[8,6],borderWidth:3.5,pointRadius:0,fill:false,order:3,stepped:'before'});
+  const miss=v.filter(w=>!w.offers.length);
+  const missOffers=miss.map(w=>{let o=MISS.get(w.src);if(!o){o={p:w.price,stock:false,missing:true,shop:'Wine Spectator price'};MISS.set(w.src,o);}return {w,o};});
+  const fAll=front([...all,...missOffers.filter(x=>x.o.p>0)],FRONT.all),fIn=front(all.filter(x=>x.o.stock),FRONT.in);
+  sets.push({type:'line',label:'Best value, incl. sold out & not found',data:fAll,borderColor:'rgba(128,128,128,.55)',borderDash:[8,6],borderWidth:3.5,pointRadius:0,fill:false,order:3,stepped:'before'});
   sets.push({type:'line',label:'Best value, in stock',data:fIn,borderColor:'rgba(128,128,128,.7)',borderWidth:4,pointRadius:0,fill:false,order:3,stepped:'before'});
   // wines no retailer carries: dotted grey x at the Wine Spectator price (not part of the best-value lines)
-  const miss=v.filter(w=>!w.offers.length);
   if(miss.length)sets.push({label:'Not found locally',pointStyle:DOTX,data:miss.map(w=>({x:w.score+jit(w),y:w.price,r:7,w})),backgroundColor:'transparent',borderColor:'transparent',order:2.5});
   legend(SHAPES);
   const ic=getComputedStyle(document.body).color,grid='rgba(128,128,128,.14)';
@@ -240,10 +242,12 @@ function kpis(v){
   $('kpis').innerHTML=[[found.toLocaleString(),'wines in view found locally'],[below.length+' of '+off.length,'local prices below the WS price'],[off.length?(med*100).toFixed(0)+'%':'–','median discount vs WS price'],[best?(best.o.disc*100).toFixed(0)+'%':'–',best?`best: ${esc(best.w.winery)} (${best.w.year}) at ${esc(best.o.shop)}`:'best discount']]
     .map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
 }
-const badge=r=>{const fin=r.shown.find(o=>FRONT.in.has(o)),fall=r.shown.find(o=>FRONT.all.has(o));if(!fin&&!fall)return '';
+const onMissLine=r=>!r.offers.length&&r.src&&MISS.has(r.src)&&FRONT.all.has(MISS.get(r.src));
+const badge=r=>{if(onMissLine(r))return ` <span class="fr" title="On the dashed best-value line at its Wine Spectator price ($${r.price}); no retailer here carries it">Best value (not found)</span>`;
+  const fin=r.shown.find(o=>FRONT.in.has(o)),fall=r.shown.find(o=>FRONT.all.has(o));if(!fin&&!fall)return '';
   const o=fin||fall;return ` <span class="fr${fin?' in':''}" title="On the ${fin?'in-stock':'all-listings'} best-value line: no ${fin?'in-stock ':''}wine in view scores as high for less (${esc(o.shop)} $${o.p.toFixed(0)})">${fin?'Best value':'Best value (sold out)'}</span>`;};
 function table(v){
-  if($('fFront').checked)v=v.filter(w=>w.shown.some(o=>FRONT.all.has(o)||FRONT.in.has(o)));
+  if($('fFront').checked)v=v.filter(w=>w.shown.some(o=>FRONT.all.has(o)||FRONT.in.has(o))||onMissLine(w));
   const rows=v.map(w=>{const o=w.shown[0];return {...w,name:w.winery+' '+w.wine,local:o?o.p:null,disc:o?o.disc:null,shop:o?o.shop:'',o};});
   const k=S.sortK,d=S.sortD;
   rows.sort((a,b)=>{const x=a[k],y=b[k];if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x>y?1:x<y?-1:0)*d||(b.year-a.year)||(a.rank-b.rank);});
