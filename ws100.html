@@ -33,8 +33,9 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:5px 4px;cursor:pointer;white-space:nowrap;user-select:none;font-size:13px}th.n{text-align:right}
 td{border-bottom:1px solid var(--rule);padding:4px 4px;vertical-align:top;line-height:1.3}
-.fr{display:inline-block;font-size:11px;font-weight:600;line-height:1.2;padding:1px 6px;border-radius:9px;border:1.5px dashed rgba(128,128,128,.8);color:var(--mut);vertical-align:1px;white-space:nowrap}
-.fr.in{border-style:solid;background:rgba(128,128,128,.22);color:var(--ink)}
+.fr{display:inline-block;font-size:11px;font-weight:700;line-height:1.25;padding:2px 8px;border-radius:10px;border:1.5px dashed #1d5fd1;color:#1d5fd1;background:light-dark(#e8f0fd,#13233f);vertical-align:1px;white-space:nowrap}
+.fr.in{border:1.5px solid #1d5fd1;background:#1d5fd1;color:#fff}
+#tbl tr:has(.fr.in){background:light-dark(#f3f7fe,#111c2e)}
 .sub{font-size:11.5px;color:var(--mut);line-height:1.3}.sub a{color:var(--sl)}
 td.yr{white-space:nowrap;font-variant-numeric:tabular-nums}td.loc{white-space:nowrap}
 #tbl{font-size:13.5px}
@@ -110,7 +111,7 @@ code{font-size:.92em}
   </div>
 </div></section>
 
-<section class="band main" style="background:var(--pan)"><div class="wrap">
+<section class="band main" style="background:var(--bg)"><div class="wrap">
   <div class="thead"><h2 id="tblTitle">Wines</h2><label class="chk"><input type="checkbox" id="fFront"> Frontier wines only</label></div>
   <div class="scroll"><table id="tbl"><thead><tr>
     <th data-k="year">Year</th><th data-k="name">Wine</th><th data-k="score" class="n">Pts</th><th data-k="price" class="n">WS</th><th data-k="disc" class="n">Local</th>
