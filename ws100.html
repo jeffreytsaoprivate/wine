@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wine Spectator 100 - latest prices</title>
-<meta name="claude:search" content="Interactive bubble chart of Wine Spectator's Top 100 wines from 2013 to 2026, plotting score against today's price at Gordon's, Bin Ends and Saratoga Wine, colored and sized by discount, with value frontier lines. Filters for symbols, list year, color, type, country, region, retailer and stock, plus a sortable table of all 1,400 wines.">
+<meta name="claude:search" content="Interactive bubble chart of Wine Spectator's Top 100 wines from 2013 to 2026, plotting score against today's price at Gordon's, Bin Ends and Saratoga Wine, colored and sized by discount, with best-value lines. Filters for symbols, list year, color, type, country, region, retailer and stock, plus a sortable table of all 1,400 wines.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -37,7 +37,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:5px 4px;cursor:pointer;white-space:nowrap;user-select:none;font-size:13px}th.n{text-align:right}
 td{border-bottom:1px solid var(--rule);padding:4px 4px;vertical-align:top;line-height:1.3}
-.soldrow td,.soldrow b{color:var(--mut)}.soldrow .good,.soldrow .bad{opacity:.75}
+.soldrow td,.soldrow b,.soldrow .sub{color:light-dark(#b3b9be,#56626a)}.soldrow .good,.soldrow .bad,.soldrow a{opacity:.55}
 .so{color:#d6201c;font-weight:800;font-size:14px;line-height:1;vertical-align:-1px}
 .fr{display:inline-block;font-size:11px;font-weight:700;line-height:1.25;padding:2px 8px;border-radius:10px;border:1.5px dashed #1d5fd1;color:#1d5fd1;background:light-dark(#e8f0fd,#13233f);vertical-align:1px;white-space:nowrap}
 .fr.in{border:1.5px solid #1d5fd1;background:#1d5fd1;color:#fff}
@@ -100,7 +100,7 @@ code{font-size:.92em}
 <section class="band"><div class="wrap" style="position:relative">
   <a href="#settings" id="gear" class="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
   <h1 id="headline">Wine Spectator 100 - latest prices</h1>
-  <p class="lede">Each point is a Top 100 wine at its price today at Gordon's, Bin Ends or Saratoga Wine, plotted by score. Green means cheaper than Wine Spectator's listed release price, white about the same, red more expensive. The value frontier traces the lowest price for each score level. The list year is the year Wine Spectator published that score. <span id="updated"></span></p>
+  <p class="lede">Each point is a Top 100 wine at its price today at Gordon's, Bin Ends or Saratoga Wine, plotted by score. Green means cheaper than Wine Spectator's listed release price, white about the same, red more expensive. The best-value lines trace the lowest price for each score level. The list year is the year Wine Spectator published that score. <span id="updated"></span></p>
   <div class="kpis" id="kpis"><div><b>…</b><span id="status">Loading 1,400 wines</span></div></div>
 </div></section>
 
@@ -122,14 +122,14 @@ code{font-size:.92em}
   <div class="legend" id="legend">
     <span style="display:flex;align-items:center;gap:8px">40%+ more expensive<b style="display:inline-block;width:160px;height:12px;border:1px solid var(--rule);background:linear-gradient(90deg,rgb(214,32,28),#fff,rgb(26,140,70))"></b>40%+ cheaper than WS price</span>
     <span id="shapeKey"></span>
-    <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.55)" stroke-width="3.5" stroke-dasharray="8 6"/></svg> value frontier, all</span>
-    <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.7)" stroke-width="4"/></svg> value frontier, in stock</span>
+    <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.55)" stroke-width="3.5" stroke-dasharray="8 6"/></svg> best value, incl. sold out</span>
+    <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.7)" stroke-width="4"/></svg> best value, in stock</span>
     <span>click an axis to toggle log scale · tap a point for details</span>
   </div>
 </div></section>
 
 <section class="band main" style="background:var(--bg)"><div class="wrap">
-  <div class="thead"><h2 id="tblTitle">Wines</h2><label class="chk"><input type="checkbox" id="fFront"> Frontier wines only</label></div>
+  <div class="thead"><h2 id="tblTitle">Wines</h2><label class="chk"><input type="checkbox" id="fFront"> Best value only</label></div>
   <div class="scroll"><table id="tbl"><thead><tr>
     <th data-k="year">Year</th><th data-k="name">Wine</th><th data-k="score" class="n">Pts</th><th data-k="price" class="n">WS</th><th data-k="disc" class="n">Local</th>
   </tr></thead><tbody></tbody></table></div>
@@ -201,8 +201,8 @@ function draw(){
   // Pareto frontier: walk offers from cheapest up, keep each one that beats every cheaper offer's score; vertices sit on the plotted points
   const front=(list,mark)=>{const pts=[];let best=-1;mark.clear();for(const {w,o} of list.slice().sort((a,b)=>a.o.p-b.o.p||b.w.score-a.w.score)){if(w.score>best){best=w.score;pts.push({x:w.score+jit(w),y:o.p});mark.add(o);}}return pts;};
   const fAll=front(all,FRONT.all),fIn=front(all.filter(x=>x.o.stock),FRONT.in);
-  sets.push({type:'line',label:'Value frontier, all',data:fAll,borderColor:'rgba(128,128,128,.55)',borderDash:[8,6],borderWidth:3.5,pointRadius:0,fill:false,order:3,stepped:'before'});
-  sets.push({type:'line',label:'Value frontier, in stock',data:fIn,borderColor:'rgba(128,128,128,.7)',borderWidth:4,pointRadius:0,fill:false,order:3,stepped:'before'});
+  sets.push({type:'line',label:'Best value, incl. sold out',data:fAll,borderColor:'rgba(128,128,128,.55)',borderDash:[8,6],borderWidth:3.5,pointRadius:0,fill:false,order:3,stepped:'before'});
+  sets.push({type:'line',label:'Best value, in stock',data:fIn,borderColor:'rgba(128,128,128,.7)',borderWidth:4,pointRadius:0,fill:false,order:3,stepped:'before'});
   legend(SHAPES);
   const ic=getComputedStyle(document.body).color,grid='rgba(128,128,128,.14)';
   const linkPlugin={id:'none'};
@@ -228,7 +228,7 @@ function kpis(v){
     .map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
 }
 const badge=r=>{const fin=r.shown.find(o=>FRONT.in.has(o)),fall=r.shown.find(o=>FRONT.all.has(o));if(!fin&&!fall)return '';
-  const o=fin||fall;return ` <span class="fr${fin?' in':''}" title="On the ${fin?'in-stock':'all-listings'} value frontier: no ${fin?'in-stock ':''}wine in view scores as high for less (${esc(o.shop)} $${o.p.toFixed(0)})">${fin?'Frontier':'Frontier (incl. sold out)'}</span>`;};
+  const o=fin||fall;return ` <span class="fr${fin?' in':''}" title="On the ${fin?'in-stock':'all-listings'} best-value line: no ${fin?'in-stock ':''}wine in view scores as high for less (${esc(o.shop)} $${o.p.toFixed(0)})">${fin?'Best value':'Best value (sold out)'}</span>`;};
 function table(v){
   if($('fFront').checked)v=v.filter(w=>w.shown.some(o=>FRONT.all.has(o)||FRONT.in.has(o)));
   const rows=v.map(w=>{const o=w.shown[0];return {...w,name:w.winery+' '+w.wine,local:o?o.p:null,disc:o?o.disc:null,shop:o?o.shop:'',o};});
