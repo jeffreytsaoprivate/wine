@@ -166,7 +166,7 @@ const COL={R:"Red",W:"White",P:"Rosé",O:"Other"},TYP={s:"Still",k:"Sparkling",d
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let wines=[];
-const S={log:true,limit:150,sortK:'disc',sortD:-1};
+const S={log:true,limit:150,sortK:'year',sortD:-1};
 const KEYS=['fShape','fYear','fColor','fType','fCountry','fRegion','fShop','fStock','fVint','fOnlyLocal'];
 
 function fill(id,vals,labels){$(id).innerHTML=vals.map((v,i)=>`<option value="${esc(v)}">${esc(labels?labels[i]:v)}</option>`).join('')}
