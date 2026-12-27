@@ -1,0 +1,317 @@
+<title>Top 100 Boston prices</title>
+<meta name="claude:search" content="Interactive bubble chart of Wine Spectator's Top 100 wines from 2013 to 2026, plotting score against today's price at Gordon's, Bin Ends and Saratoga Wine, colored and sized by discount, with value frontier lines. Filters for symbols, list year, color, type, country, region, retailer and stock, plus a sortable table of all 1,400 wines.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#eef2f4);--mut:light-dark(#5b6670,#9fb0ba);--red:#e3120b;--sl:#2e6f8e;--pan:light-dark(#e3ecf0,#1a2830);--rule:light-dark(#d4dde2,#2a3a44);--ws:light-dark(#8a96a0,#7c8c96)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:13px;padding:4px 10px;margin-bottom:14px}
+h1{font:600 clamp(30px,4.6vw,48px)/1.05 "Source Serif 4",Georgia,serif;margin:0 0 10px}
+h2{font:600 26px/1.15 "Source Serif 4",Georgia,serif;margin:0 0 12px}
+.lede{max-width:72ch;color:var(--mut);margin:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-top:2px solid var(--ink);margin-top:20px}
+.kpis div{padding:12px 14px 10px 0;border-right:1px solid var(--rule)}
+.kpis div:last-child{border-right:0}
+.kpis b{display:block;font:600 32px/1.1 "Source Serif 4",Georgia,serif}
+.kpis span{font-size:13px;color:var(--mut)}
+.filters{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;background:var(--pan);padding:14px}
+.filters label{display:flex;flex-direction:column;font-size:13px;color:var(--mut);gap:4px}
+select{font:16px Inter,sans-serif;min-height:44px;padding:6px 10px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:4px}
+.chk{flex-direction:row!important;align-items:center;min-height:44px;color:var(--ink)!important;font-size:15px!important}
+.chk input{width:20px;height:20px;accent-color:var(--red)}
+button{font:500 15px Inter,sans-serif;min-height:44px;padding:6px 14px;border:1px solid var(--ink);background:transparent;color:var(--ink);border-radius:4px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sl);outline-offset:2px}
+.chartbox{position:relative;height:min(64vh,560px);min-height:340px;margin-top:12px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-top:10px;color:var(--mut)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;border-bottom:2px solid var(--ink);padding:5px 4px;cursor:pointer;white-space:nowrap;user-select:none;font-size:13px}th.n{text-align:right}
+td{border-bottom:1px solid var(--rule);padding:4px 4px;vertical-align:top;line-height:1.3}
+.sub{font-size:11.5px;color:var(--mut);line-height:1.3}.sub a{color:var(--sl)}
+td.yr{white-space:nowrap;font-variant-numeric:tabular-nums}td.loc{white-space:nowrap}
+#tbl{font-size:13.5px}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.good{color:#1f8a4c;font-weight:600}.bad{color:var(--red)}
+a{color:var(--sl)}
+.note{font-size:13px;color:var(--mut);margin-top:10px;max-width:90ch}
+.sold{font-size:12px;color:var(--mut)}
+.more{margin-top:12px}
+#status{color:var(--mut);font-size:14px}
+.gear{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;color:var(--ink);border-radius:50%}
+.gear:hover,.gear:focus-visible{background:var(--pan)}
+.fbbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:12px 0;font-size:14px;color:var(--mut)}
+#rtbl input[type=text],#rtbl input[type=number],#rtbl select{font:14px Inter,sans-serif;min-height:36px;padding:4px 6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:4px;width:100%}
+#rtbl td{vertical-align:middle}#rtbl .c{width:4.5em}#rtbl .u{min-width:15em}#rtbl .pg{width:5.5em}
+#rtbl input[type=checkbox]{width:20px;height:20px;accent-color:var(--red)}
+.rbtns{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}.rbtns a{margin-left:auto}
+.del{border-color:var(--rule);color:var(--mut);min-height:36px;padding:4px 10px}
+pre#dbg{font-size:12px;white-space:pre-wrap;background:var(--pan);padding:10px;max-height:240px;overflow:auto}
+code{font-size:.92em}
+@media(max-width:700px){
+ .band{padding-block:14px}
+ .tab{margin-bottom:8px;font-size:12px}
+ h1{font-size:25px;margin-bottom:6px}
+ h2{font-size:20px;margin-bottom:8px}
+ .lede{font-size:14px;line-height:1.45}
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+ .kpis div{padding:8px 8px 6px 0;border-right:0;border-bottom:1px solid var(--rule)}
+ .kpis b{font-size:22px}.kpis span{font-size:12px}
+ .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;padding:10px}
+ .filters label{font-size:12px;gap:2px}
+ select{min-height:40px;padding:4px 8px;width:100%}
+ .chk{min-height:36px!important;font-size:14px!important;gap:6px}
+ #logBtn{min-height:40px;font-size:14px}
+ .chartbox{height:58vh;min-height:300px;margin-top:8px}
+ .legend{font-size:12px;gap:4px 12px}
+ .legend b{width:90px!important}
+ .note{font-size:12px}
+}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:6px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:1px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+
+<section class="band"><div class="wrap" style="position:relative">
+  <a href="#settings" id="gear" class="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
+  <span class="tab">Wine Spectator Top 100 · 2013–2026</span>
+  <h1 id="headline">Local Boston prices on fourteen years of Top 100 wines</h1>
+  <p class="lede">Each point is a Top 100 wine at its price today at Gordon's, Bin Ends or Saratoga Wine, plotted by score. Green means cheaper than Wine Spectator's listed release price, white about the same, red more expensive; bigger points are bigger discounts. The value frontier traces the lowest price for each score level. The list year is the year Wine Spectator published that score. <span id="updated"></span></p>
+  <div class="kpis" id="kpis"><div><b>…</b><span id="status">Loading 1,400 wines</span></div></div>
+</div></section>
+
+<section class="band main" style="padding-top:0"><div class="wrap">
+  <div class="filters">
+    <label>Symbols<select id="fShape"><option value="stock">In stock / sold out</option><option value="shop">Retailer</option></select></label>
+    <label>List year<select id="fYear"></select></label>
+    <label>Color<select id="fColor"></select></label>
+    <label>Type<select id="fType"></select></label>
+    <label>Country<select id="fCountry"></select></label>
+    <label>Region<select id="fRegion"></select></label>
+    <label>Retailer<select id="fShop"></select></label>
+    <label class="chk"><input type="checkbox" id="fStock"> In stock only</label>
+    <label class="chk"><input type="checkbox" id="fVint"> Same vintage only</label>
+    <label class="chk"><input type="checkbox" id="fOnlyLocal" checked> Only wines found locally</label>
+    <button id="logBtn" type="button">Price axis: log</button>
+  </div>
+  <div class="chartbox"><canvas id="chart" aria-label="Bubble chart of price versus score"></canvas></div>
+  <div class="legend" id="legend">
+    <span style="display:flex;align-items:center;gap:8px">40%+ more expensive<b style="display:inline-block;width:160px;height:12px;border:1px solid var(--rule);background:linear-gradient(90deg,rgb(214,32,28),#fff,rgb(26,140,70))"></b>40%+ cheaper than WS price</span>
+    <span id="shapeKey"></span>
+    <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.55)" stroke-width="3.5" stroke-dasharray="8 6"/></svg> value frontier, all</span>
+    <span><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="rgba(128,128,128,.7)" stroke-width="4"/></svg> value frontier, in stock</span>
+    <span><svg width="70" height="26" aria-hidden="true" style="vertical-align:middle;margin-right:4px" fill="none" stroke="currentColor" stroke-width="1"><circle cx="5" cy="13" r="2.5"/><circle cx="20" cy="13" r="6"/><circle cx="50" cy="13" r="12"/></svg>0% · 10% · 40% off</span><span>Bigger point = bigger discount · click an axis to toggle log scale · tap a point for details</span>
+  </div>
+</div></section>
+
+<section class="band main" style="background:var(--pan)"><div class="wrap">
+  <h2 id="tblTitle">Wines</h2>
+  <div class="scroll"><table id="tbl"><thead><tr>
+    <th data-k="year">Year</th><th data-k="name">Wine</th><th data-k="score" class="n">Pts</th><th data-k="price" class="n">WS</th><th data-k="disc" class="n">Local</th>
+  </tr></thead><tbody></tbody></table></div>
+  <button id="moreBtn" class="more" type="button" hidden>Show more</button>
+  <p class="note">Prices come from each shop's online catalog and are refreshed by ws100.js; Bin Ends prices are its sale price. The Wine Spectator lists link to no retailers, so local listings were matched by winery and cuvée name and are best read as a lead: check the retailer listing shown in the table. For older list years the shop almost always carries a newer vintage, so the discount compares today's price for the current release with the release price Wine Spectator quoted for the listed vintage; use "Same vintage only" for like-for-like. "CV" means current vintage, unstated. Total Wine was not included: its site blocks automated lookups.</p>
+</div></section>
+
+<section class="band" id="settingsPage" hidden><div class="wrap">
+  <h2>Retailers</h2>
+  <p class="lede">The stores ws100.js scans for Top 100 wines. Changes save automatically to Firebase (wine › config › top100_retailers) and take effect on the next run of the script.</p>
+  <div class="fbbar"><span id="fbStatus">Not connected</span><button id="gSignIn" type="button">Sign in with Google</button></div>
+  <div class="scroll"><table id="rtbl"><thead><tr><th>On</th><th>Code</th><th>Name</th><th>Platform</th><th>Store URL</th><th>Product path</th><th class="n">Catalog pages</th><th>Search each wine</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="rbtns"><button id="addR" type="button">Add retailer</button><button id="resetR" type="button">Restore defaults</button><a href="#" class="back">Back to chart</a></div>
+  <p class="note"><b>Shopify</b> stores (Gordon's, Bin Ends) are read from their product catalog (<code>/products.json</code>, up to the page count; 250 products a page), plus one quick search per wine when "Search each wine" is on. <b>WooCommerce</b> stores (Saratoga Wine) are searched once per wine. The code is the one-to-three-letter key stored with each price, so keep it the same once a store has been scanned. Product path is what goes between the store URL and a product's handle in its links.</p>
+  <details><summary>Debug</summary><pre id="dbg"></pre></details>
+</div></section>
+
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+{
+const DEFAULT_RETAILERS=[
+  {code:'G',name:"Gordon's",platform:'shopify',url:'https://www.gordonswine.com',productPath:'/products/',maxPages:100,searchEach:true,enabled:true},
+  {code:'B',name:'Bin Ends',platform:'shopify',url:'https://binendswine.com',productPath:'/products/',maxPages:40,searchEach:false,enabled:true},
+  {code:'S',name:'Saratoga Wine',platform:'woocommerce',url:'https://www.saratogawine.com',productPath:'/product/',maxPages:0,searchEach:true,enabled:true}];
+let SHOPS={};            // code -> {name,url,productPath}, from the data file
+let shopNames=[];        // retailer names present in the data, in settings order
+const SHAPE_LIST=['circle','rectRot','rect','triangle','star','crossRot'];
+const COL={R:"Red",W:"White",P:"Rosé",O:"Other"},TYP={s:"Still",k:"Sparkling",d:"Dessert"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let wines=[];
+const S={log:true,limit:150,sortK:'disc',sortD:-1};
+const KEYS=['fShape','fYear','fColor','fType','fCountry','fRegion','fShop','fStock','fVint','fOnlyLocal'];
+
+function fill(id,vals,labels){$(id).innerHTML=vals.map((v,i)=>`<option value="${esc(v)}">${esc(labels?labels[i]:v)}</option>`).join('')}
+function regionOpts(){const c=$('fCountry').value,cur=$('fRegion').value;const vals=[...new Set(wines.filter(w=>c==='All'||w.country===c).map(w=>w.region))].sort();fill('fRegion',['All',...vals]);if(vals.includes(cur))$('fRegion').value=cur;}
+const save=()=>{try{const s={log:S.log};for(const k of KEYS){const el=$(k);s[k]=el.type==='checkbox'?el.checked:el.value;}localStorage.setItem('wt100b',JSON.stringify(s));}catch(e){}};
+function restore(){try{const s=JSON.parse(localStorage.getItem('wt100b')||'{}');for(const k of KEYS)if(k in s){const el=$(k);if(el.type==='checkbox')el.checked=s[k];else{if(k==='fRegion')regionOpts();if([...el.options].some(o=>o.value===s[k]))el.value=s[k];}}if(s.log!==undefined)S.log=s.log;}catch(e){}}
+
+const offerOk=o=>($('fShop').value==='All'||o.shop===$('fShop').value)&&(!$('fStock').checked||o.stock)&&(!$('fVint').checked||o.same);
+function view(){
+  const yr=$('fYear').value;
+  const f={c:$('fColor').value,t:$('fType').value,co:$('fCountry').value,r:$('fRegion').value};
+  return wines.filter(w=>(yr==='All'||w.year===+yr)&&(f.c==='All'||w.color===f.c)&&(f.t==='All'||w.type===f.t)&&(f.co==='All'||w.country===f.co)&&(f.r==='All'||w.region===f.r))
+    .map(w=>({...w,shown:w.offers.filter(offerOk)}))
+    .filter(w=>!$('fOnlyLocal').checked||w.shown.length);
+}
+const jit=w=>(((w.rank*37+w.year*11)%13)-6)*0.045;
+const mix=(a,b,t)=>a.map((x,i)=>Math.round(x+(b[i]-x)*t));
+const discCol=d=>{const t=Math.min(1,Math.abs(d)/0.4);const c=d>=0?mix([255,255,255],[26,140,70],t):mix([255,255,255],[214,32,28],t);return `rgba(${c[0]},${c[1]},${c[2]},0.92)`;};
+// point area grows with the discount: 4 px at or above the WS price, ~11 px at 5% off, ~18 px at 20% off, 26 px at 50%+ off
+const rad=d=>4+Math.sqrt(Math.max(0,Math.min(d,0.5))/0.5)*22;
+const SVG={circle:'<circle cx="7" cy="7" r="5.5"/>',triangle:'<path d="M7 1.5 12.5 12H1.5Z"/>',rectRot:'<path d="M7 1 13 7 7 13 1 7Z"/>',rect:'<rect x="2" y="2" width="10" height="10"/>'};
+function legend(shapes){$('shapeKey').innerHTML=shapes.map(([l,ps])=>`<span style="margin-right:14px;white-space:nowrap"><svg width="14" height="14" style="vertical-align:-2px;margin-right:5px" fill="none" stroke="currentColor" stroke-width="1.3">${SVG[ps]}</svg>${esc(l)}</span>`).join('');}
+const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
+let chart;
+function draw(){
+  const v=view();
+  const edge=css('--mut')||'#888';
+  const mode=$('fShape').value;
+  const SHAPES=mode==='stock'?[['In stock','circle',o=>o.stock],['Sold out','triangle',o=>!o.stock]]:shopNames.map((n,i)=>[n,SHAPE_LIST[i%SHAPE_LIST.length],o=>o.shop===n]);
+  const all=v.flatMap(w=>w.shown.map(o=>({w,o})));
+  const sets=SHAPES.map(([label,ps,f])=>{const data=all.filter(x=>f(x.o)).map(({w,o})=>({x:w.score+jit(w),y:o.p,r:rad(o.disc)*(ps==='circle'?1:1.15),w,o}));
+    return {label,pointStyle:ps,data,backgroundColor:data.map(p=>discCol(p.o.disc)),borderColor:edge,borderWidth:.8,order:2};});
+  const ink=getComputedStyle(document.body).color;
+  // Pareto frontier: walk offers from cheapest up, keep each one that beats every cheaper offer's score; vertices sit on the plotted points
+  const front=list=>{const pts=[];let best=-1;for(const {w,o} of list.slice().sort((a,b)=>a.o.p-b.o.p||b.w.score-a.w.score)){if(w.score>best){best=w.score;pts.push({x:w.score+jit(w),y:o.p});}}return pts;};
+  const fAll=front(all),fIn=front(all.filter(x=>x.o.stock));
+  sets.push({type:'line',label:'Value frontier, all',data:fAll,borderColor:'rgba(128,128,128,.55)',borderDash:[8,6],borderWidth:3.5,pointRadius:0,fill:false,order:3,stepped:'before'});
+  sets.push({type:'line',label:'Value frontier, in stock',data:fIn,borderColor:'rgba(128,128,128,.7)',borderWidth:4,pointRadius:0,fill:false,order:3,stepped:'before'});
+  legend(SHAPES);
+  const ic=getComputedStyle(document.body).color,grid=css('--rule')||'#ddd';
+  const linkPlugin={id:'none'};
+  const {pmin,pmax,smin,smax}=EXT;
+  if(chart)chart.destroy();
+  chart=new Chart($('chart'),{type:'bubble',data:{datasets:sets},plugins:[linkPlugin],options:{maintainAspectRatio:false,animation:false,
+    scales:{x:{title:{display:true,text:'Wine Spectator score',color:ic},min:smin-.6,max:smax+.6,ticks:{stepSize:1,color:ic,callback:v=>Number.isInteger(v)?v:''},grid:{color:grid}},
+            y:{type:S.log?'logarithmic':'linear',title:{display:true,text:'Price per bottle (USD)',color:ic},min:S.log?pmin*0.85:0,max:pmax*1.1,ticks:{color:ic,callback:v=>!S.log||[10,15,20,30,50,75,100,150,200,300,500,750,1000].includes(v)?'$'+v:''},grid:{color:grid}}},
+    plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const {w,o}=c.raw;if(!w)return `${c.dataset.label}: ${Math.round(c.raw.x)} pts at $${c.raw.y.toFixed(2)}`;const base=`${w.year} list #${w.rank}: ${w.winery} ${w.wine} ${w.vint} · ${w.score} pts`;
+      if(!o)return [base,`Wine Spectator: $${w.price}`];
+      return [base,`${o.shop}: $${o.p.toFixed(2)} (${o.v||'vintage n/a'}${o.stock?'':', sold out'}) vs WS $${w.price}`,`${o.disc>=0?'Discount':'Premium'}: ${Math.abs(o.disc*100).toFixed(0)}%`];}}}},
+    onClick:(e,els,c)=>{if(!els.length){const p=Chart.helpers.getRelativePosition(e,c);if(p.x<c.chartArea.left||p.y>c.chartArea.bottom){S.log=!S.log;save();draw();}}}}});
+  $('logBtn').textContent='Price axis: '+(S.log?'log':'linear');
+  kpis(v);table(v);
+}
+function kpis(v){
+  const off=v.flatMap(w=>w.shown.map(o=>({w,o})));
+  const found=v.filter(w=>w.shown.length).length;
+  const below=off.filter(x=>x.o.disc>0);
+  const best=off.slice().sort((a,b)=>b.o.disc-a.o.disc)[0];
+  const ds=off.map(x=>x.o.disc).sort((a,b)=>a-b);const med=ds.length?ds[Math.floor(ds.length/2)]:0;
+  $('kpis').innerHTML=[[found.toLocaleString(),'wines in view found locally'],[below.length+' of '+off.length,'local prices below the WS price'],[off.length?(med*100).toFixed(0)+'%':'–','median discount vs WS price'],[best?(best.o.disc*100).toFixed(0)+'%':'–',best?`best: ${esc(best.w.winery)} (${best.w.year}) at ${esc(best.o.shop)}`:'best discount']]
+    .map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+}
+function table(v){
+  const rows=v.map(w=>{const o=w.shown[0];return {...w,name:w.winery+' '+w.wine,local:o?o.p:null,disc:o?o.disc:null,shop:o?o.shop:'',o};});
+  const k=S.sortK,d=S.sortD;
+  rows.sort((a,b)=>{const x=a[k],y=b[k];if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return (x>y?1:x<y?-1:0)*d||(b.year-a.year)||(a.rank-b.rank);});
+  const shown=rows.slice(0,S.limit);
+  $('tblTitle').textContent=`${rows.length.toLocaleString()} wines in view`;
+  $('tbl').tBodies[0].innerHTML=shown.map(r=>{const o=r.o;
+    const meta=[r.color!=='Other'?r.color:'',r.type!=='Still'?r.type:'',r.region!==r.country?r.region:r.country].filter(Boolean).join(' · ');
+    const flags=o?[o.v&&!o.same?o.v:'',o.stock?'':'sold out'].filter(Boolean).join(' · '):'';
+    const loc=o?`$${o.p.toFixed(0)} <span class="${o.disc>0?'good':'bad'}">${o.disc>0?'−':'+'}${Math.abs(o.disc*100).toFixed(0)}%</span><div class="sub"><a href="${esc(o.url)}" title="${esc(o.title)}">${esc(o.shop)}</a>${flags?' · '+esc(flags):''}</div>`:'<span class="sub">–</span>';
+    const extra=r.shown.length>1?`<div class="sub">${r.shown.slice(1).map(x=>`<a href="${esc(x.url)}" title="${esc(x.title)}">${esc(x.shop)}</a> $${x.p.toFixed(0)}`).join(' · ')}</div>`:'';
+    return `<tr><td class="yr">${r.year}<div class="sub">#${r.rank}</div></td><td><b>${esc(r.winery)}</b> ${esc(r.wine)} ${esc(r.vint)}<div class="sub">${esc(meta)}</div></td><td class="n">${r.score}</td><td class="n">$${r.price}</td><td class="n loc">${loc}${extra}</td></tr>`;}).join('');
+  $('moreBtn').hidden=rows.length<=S.limit;$('moreBtn').textContent=`Show ${Math.min(150,rows.length-S.limit)} more of ${rows.length-S.limit}`;
+}
+let EXT;
+function init(data){
+  const byKey=new Map();
+  wines=data.wines.map(r=>{const w={year:r[0],rank:r[1],winery:r[2],wine:r[3],vint:String(r[4]),score:r[5],price:r[6],color:COL[r[7]]||'Other',type:TYP[r[8]]||'Still',country:r[9],region:r[10],offers:[]};byKey.set(w.year+'-'+w.rank,w);return w;});
+  SHOPS={};for(const r of DEFAULT_RETAILERS)SHOPS[r.code]={name:r.name,url:r.url,productPath:r.productPath};
+  for(const [c,v] of Object.entries(data.shops||{}))SHOPS[c]=typeof v==='string'?{...(SHOPS[c]||{url:'',productPath:'/products/'}),name:v}:v;
+  for(const m of data.offers){const w=byKey.get(m[0]+'-'+m[1]);if(!w||!w.price)continue;const sh=SHOPS[m[2]]||{name:m[2],url:'',productPath:'/'};const shop=sh.name;
+    w.offers.push({shop,p:m[3],reg:m[4],v:m[5],stock:!!m[6],url:sh.url+(sh.productPath||'/')+m[7],title:m[8],same:m[5]===w.vint,disc:(w.price-m[3])/w.price});}
+  for(const w of wines)w.offers.sort((a,b)=>a.p-b.p);
+  {const ps=wines.flatMap(w=>w.offers.map(o=>o.p)),ss=wines.filter(w=>w.offers.length).map(w=>w.score);EXT={pmin:Math.max(5,Math.min(...ps)),pmax:Math.max(...ps),smin:Math.min(...ss),smax:Math.max(...ss)};}
+  const years=[...new Set(wines.map(w=>w.year))].sort((a,b)=>b-a);
+  fill('fYear',['All',...years],['All years',...years]);
+  const u=k=>[...new Set(wines.map(w=>w[k]))].sort();
+  fill('fColor',['All',...u('color')]);fill('fType',['All',...u('type')]);fill('fCountry',['All',...u('country')]);shopNames=Object.keys(SHOPS).map(c=>SHOPS[c].name).filter(n=>wines.some(w=>w.offers.some(o=>o.shop===n)));fill('fShop',['All',...shopNames]);if(data.updated)$('updated').textContent='Prices updated '+new Date(data.updated).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'})+'.';
+  regionOpts();restore();draw();
+}
+document.querySelectorAll('#tbl th').forEach(th=>th.addEventListener('click',()=>{const k=th.dataset.k;S.sortD=S.sortK===k?-S.sortD:(['disc','score','price','local','year'].includes(k)?-1:1);S.sortK=k;S.limit=150;table(view());}));
+$('moreBtn').addEventListener('click',()=>{S.limit+=150;table(view());});
+$('fCountry').addEventListener('change',()=>{regionOpts();save();S.limit=150;draw();});
+for(const k of KEYS)if(k!=='fCountry')$(k).addEventListener('change',()=>{save();S.limit=150;draw();});
+$('logBtn').addEventListener('click',()=>{S.log=!S.log;save();draw();});
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>wines.length&&draw());
+new MutationObserver(()=>wines.length&&draw()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+// ───────── Settings: retailer list in Firebase (same project and layout as the wine app) ─────────
+const FB_CFG={apiKey:"AIzaSyBneeyGlDn5csKxfxEW1rufZ6-d8mBF2ow",authDomain:"public-4b925.firebaseapp.com",projectId:"public-4b925",storageBucket:"public-4b925.firebasestorage.app",messagingSenderId:"204296915157",appId:"1:204296915157:web:1ba42818704e3bcaa9ba5c"};
+const FB_VER='10.12.2';
+const dbg=[];const log=m=>{dbg.push(new Date().toLocaleTimeString()+'  '+m);$('dbg').textContent=dbg.join('\n');};
+let fb=null,retailers=null,saveTimer=null;
+const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('could not load '+src));document.head.appendChild(s);});
+async function fbInit(){
+  if(fb)return fb;
+  for(const m of ['app','auth','firestore'])await loadScript(`https://cdn.jsdelivr.net/npm/firebase@${FB_VER}/firebase-${m}-compat.js`);
+  const app=firebase.apps.length?firebase.app():firebase.initializeApp(FB_CFG);
+  const auth=firebase.auth();
+  if(!auth.currentUser)await auth.signInAnonymously();
+  const ref=firebase.firestore().doc(`artifacts/${FB_CFG.appId}/public/data/wine/main/config/top100_retailers`);
+  auth.onAuthStateChanged(u=>showUser(u));
+  fb={auth,ref};log('Firebase connected (project '+FB_CFG.projectId+')');return fb;
+}
+function showUser(u){$('fbStatus').textContent=!u?'Not signed in':u.isAnonymous?'Connected (anonymous)':'Signed in as '+(u.email||u.displayName);$('gSignIn').textContent=u&&!u.isAnonymous?'Sign out':'Sign in with Google';}
+function localCopy(v){try{if(v)localStorage.setItem('top100_retailers',JSON.stringify(v));else return JSON.parse(localStorage.getItem('top100_retailers')||'null');}catch(e){return null}}
+async function openSettings(){
+  if(retailers){renderR();return;}
+  retailers=localCopy()||DEFAULT_RETAILERS.map(r=>({...r}));renderR();
+  try{const {ref}=await fbInit();const snap=await ref.get();
+    if(snap.exists&&Array.isArray(snap.data().retailers)){retailers=snap.data().retailers;log(`Loaded ${retailers.length} retailers from Firebase`);}
+    else log('No retailer settings in Firebase yet; showing defaults');
+    renderR();}
+  catch(e){$('fbStatus').textContent='Firebase unavailable here: changes are kept in this browser only';log('Firebase error: '+e.message);}
+}
+const PLAT={shopify:'Shopify',woocommerce:'WooCommerce'};
+function renderR(){
+  $('rtbl').tBodies[0].innerHTML=retailers.map((r,i)=>`<tr data-i="${i}">
+    <td><input type="checkbox" data-f="enabled" ${r.enabled!==false?'checked':''} aria-label="Scan ${esc(r.name)}"></td>
+    <td class="c"><input type="text" data-f="code" value="${esc(r.code)}" maxlength="3" aria-label="Code"></td>
+    <td><input type="text" data-f="name" value="${esc(r.name)}" aria-label="Name"></td>
+    <td><select data-f="platform" aria-label="Platform">${Object.entries(PLAT).map(([k,l])=>`<option value="${k}" ${r.platform===k?'selected':''}>${l}</option>`).join('')}</select></td>
+    <td class="u"><input type="text" data-f="url" value="${esc(r.url)}" inputmode="url" aria-label="Store URL"></td>
+    <td><input type="text" data-f="productPath" value="${esc(r.productPath||'/products/')}" aria-label="Product path"></td>
+    <td class="pg"><input type="number" data-f="maxPages" value="${+r.maxPages||0}" min="0" max="200" aria-label="Catalog pages" ${r.platform==='woocommerce'?'disabled':''}></td>
+    <td><input type="checkbox" data-f="searchEach" ${r.searchEach?'checked':''} aria-label="Search each wine" ${r.platform==='woocommerce'?'checked disabled':''}></td>
+    <td><button class="del" type="button" data-del="${i}">Remove</button></td></tr>`).join('');
+}
+function problems(){const out=[],codes=new Set();
+  for(const r of retailers){if(!/^[A-Z0-9]{1,3}$/.test(r.code))out.push(`${r.name||'A retailer'}: code must be 1–3 letters or digits`);else if(codes.has(r.code))out.push(`Code ${r.code} is used twice`);codes.add(r.code);
+    if(!/^https:\/\/[^/\s]+\.[^/\s]+/.test(r.url))out.push(`${r.name||r.code}: store URL must start with https://`);}
+  return out;}
+function scheduleSave(){clearTimeout(saveTimer);const bad=problems();if(bad.length){$('fbStatus').textContent='Not saved: '+bad[0];return;}
+  localCopy(retailers);$('fbStatus').textContent='Saving…';saveTimer=setTimeout(saveNow,700);}
+async function saveNow(){
+  try{const {ref,auth}=await fbInit();const u=auth.currentUser;
+    await ref.set({retailers,updatedAt:new Date().toISOString(),updatedBy:u&&!u.isAnonymous?u.email:'anonymous'});
+    $('fbStatus').textContent='Saved '+new Date().toLocaleTimeString();log('Saved '+retailers.length+' retailers');}
+  catch(e){const perm=/permission/i.test(e.message);$('fbStatus').textContent='Save failed: '+e.message+(perm?' Sign in with Google to save.':'')+' (kept in this browser)';log('Save error: '+e.message);}
+}
+$('rtbl').addEventListener('input',e=>{const el=e.target,f=el.dataset.f;if(!f)return;const r=retailers[+el.closest('tr').dataset.i];
+  r[f]=el.type==='checkbox'?el.checked:el.type==='number'?+el.value:f==='code'?el.value.toUpperCase().trim():el.value.trim();
+  if(f==='code')el.value=r.code;if(f==='platform'){if(r.platform==='woocommerce'){r.searchEach=true;r.maxPages=0;r.productPath=r.productPath||'/product/';}renderR();}
+  scheduleSave();});
+$('rtbl').addEventListener('click',e=>{const i=e.target.dataset.del;if(i===undefined)return;const r=retailers[+i];
+  if(e.target.dataset.sure!=='1'){e.target.dataset.sure='1';e.target.textContent='Confirm';setTimeout(()=>{e.target.dataset.sure='';e.target.textContent='Remove';},3000);return;}
+  retailers.splice(+i,1);renderR();scheduleSave();log('Removed '+r.name);});
+$('addR').addEventListener('click',()=>{const used=new Set(retailers.map(r=>r.code));let c='R';for(let n=1;used.has(c);n++)c='R'+n;
+  retailers.push({code:c,name:'New retailer',platform:'shopify',url:'https://',productPath:'/products/',maxPages:40,searchEach:true,enabled:true});renderR();
+  $('rtbl').tBodies[0].lastElementChild.querySelector('[data-f=name]').focus();});
+$('resetR').addEventListener('click',e=>{if(e.target.dataset.sure!=='1'){e.target.dataset.sure='1';e.target.textContent='Confirm restore';setTimeout(()=>{e.target.dataset.sure='';e.target.textContent='Restore defaults';},3000);return;}
+  retailers=DEFAULT_RETAILERS.map(r=>({...r}));renderR();scheduleSave();e.target.dataset.sure='';e.target.textContent='Restore defaults';});
+$('gSignIn').addEventListener('click',async()=>{try{const {auth}=await fbInit();const u=auth.currentUser;
+  if(u&&!u.isAnonymous){await auth.signOut();await auth.signInAnonymously();log('Signed out');}
+  else{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());log('Signed in with Google');}}
+  catch(e){$('fbStatus').textContent='Sign-in failed: '+e.message;log('Sign-in error: '+e.message);}});
+function route(){const set=location.hash==='#settings';$('settingsPage').hidden=!set;document.querySelectorAll('.band.main').forEach(b=>b.hidden=set);
+  $('gear').setAttribute('href',set?'#':'#settings');$('gear').title=set?'Back to chart':'Settings';if(set){openSettings();scrollTo(0,0);}else if(chart)draw();}
+addEventListener('hashchange',route);route();
+fetch('ws100-data.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(init).catch(e=>{$('status').textContent='Could not load data: '+e.message;});
+}
+</script>
