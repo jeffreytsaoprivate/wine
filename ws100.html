@@ -235,7 +235,7 @@ function init(data){
   for(const [c,v] of Object.entries(data.shops||{}))SHOPS[c]=typeof v==='string'?{...(SHOPS[c]||{url:'',productPath:'/products/'}),name:v}:v;
   for(const m of data.offers){const w=byKey.get(m[0]+'-'+m[1]);if(!w||!w.price)continue;const sh=SHOPS[m[2]]||{name:m[2],url:'',productPath:'/'};const shop=sh.name;
     w.offers.push({shop,p:m[3],reg:m[4],v:m[5],stock:!!m[6],url:sh.url+(sh.productPath||'/')+m[7],title:m[8],same:m[5]===w.vint,disc:(w.price-m[3])/w.price});}
-  for(const w of wines)w.offers.sort((a,b)=>a.p-b.p);
+  for(const w of wines)w.offers.sort((a,b)=>(b.stock-a.stock)||(a.p-b.p));   // in stock first, then cheapest
   {const ps=wines.flatMap(w=>w.offers.map(o=>o.p)),ss=wines.filter(w=>w.offers.length).map(w=>w.score);EXT={pmin:Math.max(5,Math.min(...ps)),pmax:Math.max(...ps),smin:Math.min(...ss),smax:Math.max(...ss)};}
   const years=[...new Set(wines.map(w=>w.year))].sort((a,b)=>b-a);
   fill('fYear',['All',...years],['All years',...years]);
